@@ -8,7 +8,8 @@ server:
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${MYSQL_ADDRESS}/${MYSQL_DATABASE:snacks_cloudrun_test}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    # 云托管与数据库之间走腾讯内网，关闭 SSL 以避开 CynosDB 旧版 TLS 协议与 JDK 11 不兼容导致的握手失败。
+    url: jdbc:mysql://${MYSQL_ADDRESS}/${MYSQL_DATABASE:snacks_cloudrun_test}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=DISABLED
     username: ${MYSQL_USERNAME}
     password: ${MYSQL_PASSWORD}
   sql:
