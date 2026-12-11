@@ -1,334 +1,528 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 
 <head>
   <meta charset="utf-8" />
-  <link rel="shortcut icon"
-    href="https://static-index-4gtuqm3bfa95c963-1304825656.tcloudbaseapp.com/official-website/favicon.svg"
-    mce_href="https://static-index-4gtuqm3bfa95c963-1304825656.tcloudbaseapp.com/official-website/favicon.svg"
-    type="image/x-icon" />
-  <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet"
-    integrity="sha384-1BmE4kWBq78iYhFldvKuhfTAU6auU8tT94WrHftjDbrCEXSU1oBoqyl2QvZ6jIW3" crossorigin="anonymous" />
-  <title>欢迎使用微信云托管</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="宿舍补给站：面向校园宿舍的零食饮料订购平台，学生在微信小程序下单，校内商家接单后送到宿舍。" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff7a3d'/%3E%3Cpath d='M18 24h28l-3 24a4 4 0 0 1-4 3.5H25a4 4 0 0 1-4-3.5z' fill='%23fff'/%3E%3Cpath d='M24 24v-3a8 8 0 0 1 16 0v3' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <title>宿舍补给站 · 零食饮料送到宿舍</title>
   <style>
+    :root {
+      --brand: #ff7a3d;
+      --brand-dark: #e35f22;
+      --brand-soft: #fff3ec;
+      --ink: #1f2329;
+      --ink-2: #4e5969;
+      --ink-3: #86909c;
+      --line: #e5e6eb;
+      --bg: #ffffff;
+      --bg-soft: #f7f8fa;
+      --ok: #00b42a;
+      --warn: #ff7d00;
+      --radius: 16px;
+      --shadow: 0 8px 24px rgba(31, 35, 41, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Droid Sans", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Droid Sans Fallback", "Microsoft YaHei", sans-serif;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .title-logo {
-      width: 80px;
-      height: 80px;
+    a { color: inherit; text-decoration: none; }
+
+    .wrap { width: min(1120px, 100% - 40px); margin: 0 auto; }
+
+    /* 顶部导航 */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
     }
 
-    .container {
-      display: flex;
-      flex-direction: column;
+    .nav-inner { display: flex; align-items: center; gap: 32px; height: 64px; }
+
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--brand);
+      display: grid;
+      place-items: center;
+      color: #fff;
+    }
+
+    .nav-links { display: flex; gap: 28px; margin-left: auto; font-size: 15px; color: var(--ink-2); }
+
+    .nav-links a:hover { color: var(--brand); }
+
+    .status {
+      display: inline-flex;
       align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      background: var(--bg-soft);
+      color: var(--ink-3);
+      border: 1px solid var(--line);
+      white-space: nowrap;
     }
 
-    @media screen and (min-width:1200px) {
-      body .top {
-        margin-top: 105px;
-      }
-      body .container {
-        margin-top: 0;
-        margin-bottom: 272px;
-      }
+    .status::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-3);
     }
 
-    @media screen and (max-width:1919px) {
-      body .container {
-        margin-top: 0;
-        margin-bottom: 128px;
-      }
+    .status.ok { color: var(--ok); }
+    .status.ok::before { background: var(--ok); }
+    .status.warn { color: var(--warn); }
+    .status.warn::before { background: var(--warn); }
+
+    /* 首屏 */
+    .hero {
+      padding: 88px 0 72px;
+      background:
+        radial-gradient(900px 400px at 80% -10%, var(--brand-soft) 0%, transparent 70%),
+        var(--bg);
     }
 
-    .container {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
+    .hero-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: center; }
 
-    .count-button {
-      width: 320px;
-      height: 40px;
-      box-sizing: border-box;
-      margin: 16px 8px;
-      font-weight: 500;
-      font-size: 17px;
-      color: #FFFFFF;
-      letter-spacing: 1px;
-      text-align: center;
-      border-radius: 4px;
-    }
-
-    .count-number {
-      align-self: flex-start;
-      opacity: 0.9;
-      font-weight: 500;
-      font-size: 14px;
-      color: #000000;
-    }
-
-    .count-reset {
-      color: #576b95;
-      cursor: pointer;
-      margin-left: auto;
-    }
-
-    .count-text {
-      width: 320px;
-      height: 40px;
-      padding: 0 12px;
-      margin: 0 auto;
-      line-height: 40px;
-      text-align: left;
-      display: flex;
-      border: 1px solid rgba(0, 0, 0, 0.1);
-      border-radius: 4px;
-      opacity: 0.9;
-      box-sizing: border-box;
-      font-weight: 400;
-      font-size: 14px;
-      color: #000000;
-    }
-
-    .quote {
-      font-size: 12px;
-    }
-
-    .qrcode {
-      height: 144px;
-      width: 144px;
-      display: block;
-      margin: 0 auto;
-    }
-
-    .title {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      width: 320px;
-    }
-
-    .title-text {
-      width: 320px;
-      height: 48px;
-      text-align: center;
-      margin-top: 16px;
-      font-size: 32px;
-      opacity: 0.9;
-      font-weight: 500;
-      font-size: 32px;
-      color: #000000;
-      letter-spacing: 0;
-      line-height: 48px;
-    }
-
-    .counter-container {
-      margin-top: 48px;
-    }
-
-    .hr {
-      text-align: center;
-      position: relative;
-      z-index: 2;
-      height: 20px;
-      line-height: 20px;
-    }
-
-    .hr::after {
-      position: absolute;
-      content: '';
-      top: 10px;
-      left: 60px;
-      width: 200px;
-      border-bottom: 1px solid rgba(0, 0, 0, .1);
-      z-index: -1;
-    }
-
-    .hr small {
+    .eyebrow {
       display: inline-block;
-      background-color: white;
-    }
-
-    .hr-text {
-      display: inline-block;
-      height: 20px;
-      font-weight: 400;
-      font-size: 14px;
-      color: rgba(0, 0, 0, 0.55);
-      letter-spacing: 0;
-      text-align: center;
-      z-index: 2;
-      background-color: white;
-      padding: 0 8px;
-      line-height: 20px;
-    }
-
-    .link-button {
-      width: 154px;
-      height: 48px;
-      box-sizing: border-box;
-      font-weight: 400;
-      font-size: 14px;
-      color: rgba(0, 0, 0, 0.90);
-      letter-spacing: 0;
-      text-align: center;
-      background: rgba(0, 0, 0, 0.03);
-      border-radius: 6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .card {
-      margin-top: 16px;
-      width: 320px;
-      height: 200px;
-      box-sizing: border-box;
-      border: 1px solid rgba(0, 0, 0, 0.10);
-      border-radius: 5.71px;
-      position: relative;
-    }
-
-    .card-text {
-      text-align: center;
-      font-weight: 400;
-      font-size: 14px;
-      color: rgba(0, 0, 0, 0.55);
-      letter-spacing: 0;
-    }
-
-    .top {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-top: 21px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand-dark);
+      font-size: 13px;
+      font-weight: 600;
       margin-bottom: 20px;
     }
-    .alert {
-      font-size: 14px;
-      color: rgba(0, 0, 0, 0.55);
-      border: 1px solid #f2f4f8;
-      background: #f2f4f8;
-      padding: 6px;
-      display: flex;
+
+    h1 { font-size: 44px; line-height: 1.2; margin: 0 0 20px; letter-spacing: -0.5px; }
+
+    h1 em { font-style: normal; color: var(--brand); }
+
+    .lead { font-size: 17px; color: var(--ink-2); margin: 0 0 32px; max-width: 520px; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 14px; }
+
+    .btn {
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
-      margin: 0;
+      justify-content: center;
+      gap: 8px;
+      height: 48px;
+      padding: 0 24px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
-    .alert-icon {
-      flex-shrink: 0;
-      flex-grow: 0;
-      color: #c04100;
+
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 6px 16px rgba(255, 122, 61, 0.3); }
+    .btn-primary:hover { background: var(--brand-dark); }
+
+    .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+    .btn-ghost:hover { border-color: var(--brand); color: var(--brand); }
+
+    /* 订单卡片示意 */
+    .phone {
+      width: 300px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .phone-head {
+      padding: 18px 20px 12px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--brand-soft);
+    }
+
+    .phone-head span { font-size: 13px; font-weight: 500; color: var(--brand-dark); }
+
+    .order { padding: 16px 20px; border-top: 1px solid var(--line); }
+
+    .order-title { font-weight: 600; margin-bottom: 10px; }
+
+    .order-item { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-2); padding: 3px 0; }
+
+    .timeline { margin: 14px 0 0; padding: 0; list-style: none; }
+
+    .timeline li {
+      position: relative;
+      padding: 0 0 14px 22px;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+
+    .timeline li::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 7px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--line);
+    }
+
+    .timeline li::after {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 17px;
+      bottom: -2px;
+      width: 2px;
+      background: var(--line);
+    }
+
+    .timeline li:last-child::after { display: none; }
+
+    .timeline li.done { color: var(--ink); }
+    .timeline li.done::before { background: var(--brand); }
+    .timeline li.done::after { background: var(--brand); }
+
+    /* 通用区块 */
+    section { padding: 72px 0; }
+    section.soft { background: var(--bg-soft); }
+
+    .section-head { text-align: center; max-width: 640px; margin: 0 auto 48px; }
+
+    .section-head h2 { font-size: 30px; margin: 0 0 12px; }
+    .section-head p { color: var(--ink-2); margin: 0; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      transition: box-shadow 0.2s ease, transform 0.2s ease;
+    }
+
+    .card:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+      margin-bottom: 18px;
+    }
+
+    .card h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; font-size: 14px; color: var(--ink-2); }
+
+    /* 流程 */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; counter-reset: step; }
+
+    .step { position: relative; padding: 28px 24px 24px; }
+    .step::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      font-size: 40px;
+      font-weight: 800;
+      color: var(--brand-soft);
+      line-height: 1;
+    }
+
+    .step h3 { margin: 0 0 8px; font-size: 17px; }
+    .step p { margin: 0; font-size: 14px; color: var(--ink-2); }
+
+    .subhead { text-align: center; font-size: 14px; color: var(--ink-3); margin: 28px 0 0; }
+
+    /* 商家入驻 */
+    .merchant {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: center;
+    }
+
+    .merchant h2 { font-size: 30px; margin: 0 0 16px; }
+    .merchant p { color: var(--ink-2); margin: 0 0 20px; }
+
+    .checks { list-style: none; margin: 0 0 28px; padding: 0; }
+
+    .checks li {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 6px 0;
+      color: var(--ink-2);
+      font-size: 15px;
+    }
+
+    .checks svg { flex: none; margin-top: 4px; color: var(--ok); }
+
+    .qr-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 32px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+
+    .qr-card figure { margin: 0; }
+
+    .qr-card img {
+      width: 200px;
+      height: 200px;
+      border-radius: 12px;
+      display: block;
+      margin: 0 auto;
+      background: var(--bg-soft);
+    }
+
+    .qr-card figcaption { margin-top: 16px; font-size: 14px; color: var(--ink-2); }
+
+    .qr-hint {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    /* 页脚 */
+    footer { border-top: 1px solid var(--line); padding: 32px 0 40px; font-size: 13px; color: var(--ink-3); }
+
+    footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+    @media (max-width: 960px) {
+      .hero-grid, .merchant { grid-template-columns: 1fr; gap: 40px; }
+      .grid-4, .steps { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+      h1 { font-size: 34px; }
+      .hero { padding: 56px 0 48px; }
+    }
+
+    @media (max-width: 560px) {
+      .grid-4, .steps { grid-template-columns: 1fr; }
+      .nav-inner { gap: 12px; justify-content: space-between; }
+      .status { margin-left: auto; }
+      .wrap { width: calc(100% - 32px); }
     }
   </style>
 </head>
 
 <body>
-  <div class="top">
-    <div class="alert">
-      <svg id="error-circle" class="alert-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><g fill="none"><g clip-path="url(#clip0_19498_602)"><path d="M8.00016 2.00002C11.3139 2.00002 14.0002 4.68631 14.0002 8.00002C14.0002 11.3137 11.3139 14 8.00016 14C4.68646 14 2.00016 11.3137 2.00016 8.00002C2.00016 4.68631 4.68645 2.00002 8.00016 2.00002ZM15.3335 8.00002C15.3335 3.94993 12.0503 0.666687 8.00016 0.666688C3.95008 0.666688 0.66683 3.94993 0.666831 8.00002C0.666831 12.0501 3.95008 15.3334 8.00016 15.3334C12.0503 15.3334 15.3335 12.0501 15.3335 8.00002ZM7.3335 4.33335L7.3335 9.33335L8.66683 9.33335L8.66683 4.33335L7.3335 4.33335ZM8.66683 10.3334L7.33089 10.3334L7.33089 11.6693L8.66683 11.6693L8.66683 10.3334Z" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" fill-opacity="0.9"></path></g><defs><clipPath id="clip0_19498_602"><rect width="16" height="16" fill="white"></rect></clipPath></defs></g></svg>
-      <span>默认域名仅支持测试使用，服务上线生产请绑定自定义域名；测试期间默认域名浏览器操作有有效时间，过期后需手动续期。</span>
-    </div>
-  </div>
-  <div class="container">
-    <div class="title">
-      <img class="title-logo"
-        src="https://static-index-4gtuqm3bfa95c963-1304825656.tcloudbaseapp.com/official-website/favicon.svg" />
-      <div style="display: inline; margin-bottom: 48px" class="title-text">欢迎使用微信云托管</div>
-    </div>
-    <div style="text-align: center; display: flex; flex-direction: column; align-items: center; margin: 0">
-      <span class="count-text">
-        <span style="margin-right: 16px;">当前计数:</span>
-        <span class="count-number"></span>
-        <span class="count-reset" onclick="set('clear')">清零</span>
-      </span>
-      <a class="btn btn-success btn-lg count-button" style="background: #07c160; border: 0"
-        onclick="set('inc')">计数+1</a>
-      <div class="card" style="width: 320px; margin-bottom: 48px;">
-        <div class="card-body">
-          <img class="qrcode middle"
-            src="https://qcloudimg.tencent-cloud.cn/raw/89b46988d3cd73d8a56e76a1b82bb377.png" />
-          <small class="card-text" style="display: flex; justify-content: center; margin-top: 8px">扫码加入微信云托管用户群</small>
-        </div>
+  <nav class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 8h12l-1.2 11a1.5 1.5 0 0 1-1.5 1.3H8.7A1.5 1.5 0 0 1 7.2 19z" />
+            <path d="M9 8V6.5a3 3 0 0 1 6 0V8" />
+          </svg>
+        </span>
+        宿舍补给站
+      </a>
+      <div class="nav-links">
+        <a href="#features">服务特色</a>
+        <a href="#flow">下单流程</a>
+        <a href="#merchant">商家入驻</a>
       </div>
+      <span id="status" class="status" title="读取自 /actuator/health">服务状态检测中</span>
+    </div>
+  </nav>
+
+  <header id="top" class="hero">
+    <div class="wrap hero-grid">
       <div>
-        <div class="hr">
-          <span class="hr-text">快速入门</span>
+        <span class="eyebrow">校园宿舍 · 零食饮料 · 送到门口</span>
+        <h1>想吃点啥，<br /><em>楼下小店</em>直接送到宿舍</h1>
+        <p class="lead">宿舍补给站把校内零食饮料店搬进微信小程序。晚自习后、熄灯前，动动手指下单，商家接单后送到寝室门口，进度随时可查。</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#open">微信扫码进入小程序</a>
+          <a class="btn btn-ghost" href="#merchant">我是商家，申请入驻</a>
         </div>
-        <div style="display: flex; justify-content: space-between; margin-top: 16px;">
-          <a class="btn btn-light btn-lg link-button" style="border: 0; box-shadow: none; margin-right: 12px;"
-            href="https://developers.weixin.qq.com/miniprogram/dev/wxcloudrun/src/basic/intro.html" target="_blank"
-            rel="noopener noreferrer">
-            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24px"
-              height="24px" viewBox="0 0 24 24">
-              <title>icons_outline_warrant copy</title>
-              <g id="icons_outline_warrant-copy" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
-                <g id="0.&#x56FE;&#x6807;/&#x7EBF;&#x578B;/icons_outlined_copy">
-                  <rect id="Rectangle" x="0" y="0" width="20" height="20"></rect>
-                  <path
-                    d="M13.9979043,2 L20,8 L20,21.0013542 C20,21.5542301 19.5541613,22 19.0041915,22 L5.99580851,22 C5.44892021,22 5,21.552891 5,21.0013542 L5,2.99864581 C5,2.44576991 5.44583866,2 5.99580851,2 L13.9979043,2 Z M12.399,3.2 L6.2,3.2 L6.2,20.8 L18.8,20.8 L18.8,9.6 L14,9.6 C13.1163444,9.6 12.4,8.8836556 12.4,8 L12.399,3.2 Z M14.2,14.4 L14.2,15.6 L7.8,15.6 L7.8,14.4 L14.2,14.4 Z M17.2,12 L17.2,13.2 L7.8,13.2 L7.8,12 L17.2,12 Z M13.599,3.299 L13.6,8 C13.6,8.2209139 13.7790861,8.4 14,8.4 L18.703,8.4 L13.599,3.299 Z"
-                    id="Combined-Shape" fill-opacity="0.9" fill="#000000"></path>
-                </g>
-              </g>
-            </svg>
-            <span style="margin-left: 4px">开发者文档</span></a>
-          <a class="btn btn-light btn-lg link-button" style="border: 0; box-shadow: none;"
-            href="https://developers.weixin.qq.com/community/business/course/00068c2c0106c0667f5b01d015b80d"
-            target="_blank" rel="noopener noreferrer">
-            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24px"
-              height="24px" viewBox="0 0 24 24">
-              <title>icons_outlined_play</title>
-              <g id="&#x573A;&#x666F;&#x5316;&#x90E8;&#x7F72;" stroke="none" stroke-width="1" fill="none"
-                fill-rule="evenodd">
-                <g id="icons_outlined_play">
-                  <rect id="Rectangle-664" x="0" y="0" width="20" height="20"></rect>
-                  <path
-                    d="M12,20.8 C16.8601058,20.8 20.8,16.8601058 20.8,12 C20.8,7.1398942 16.8601058,3.2 12,3.2 C7.1398942,3.2 3.2,7.1398942 3.2,12 C3.2,16.8601058 7.1398942,20.8 12,20.8 Z M12,22 C6.4771525,22 2,17.5228475 2,12 C2,6.4771525 6.4771525,2 12,2 C17.5228475,2 22,6.4771525 22,12 C22,17.5228475 17.5228475,22 12,22 Z M10.7,14.8349028 L15.2358445,12 L10.7,9.16509717 L10.7,14.8349028 Z M10.2649995,7.47812467 L16.8216014,11.5760008 C17.0557696,11.722356 17.1269562,12.0308312 16.980601,12.2649995 C16.9403607,12.329384 16.8859859,12.3837588 16.8216014,12.4239992 L10.2649995,16.5218753 C10.0308312,16.6682305 9.72235601,16.5970439 9.57600085,16.3628756 C9.52633472,16.2834098 9.5,16.191586 9.5,16.0978762 L9.5,7.90212382 C9.5,7.62598145 9.72385763,7.40212382 10,7.40212382 C10.0937099,7.40212382 10.1855337,7.42845854 10.2649995,7.47812467 Z"
-                    id="Oval-78" fill-opacity="0.9" fill="#000000"></path>
-                </g>
-              </g>
-            </svg>
-            <span style="margin-left: 4px">视频教程</span></a>
+      </div>
+
+      <div class="phone" aria-label="订单进度示意">
+        <div class="phone-head">
+          <div>我的订单</div>
+          <span>商家已接单</span>
+        </div>
+        <div class="order">
+          <div class="order-title">6 号楼 502 室 · 配送中</div>
+          <div class="order-item"><span>冰红茶 × 1</span><span>¥3.5</span></div>
+          <div class="order-item"><span>薯片 × 1</span><span>¥6.0</span></div>
+          <div class="order-item"><span>泡面 × 2</span><span>¥9.0</span></div>
+          <ul class="timeline">
+            <li class="done">已提交订单</li>
+            <li class="done">商家已接单</li>
+            <li>已送达</li>
+            <li>已完成</li>
+          </ul>
         </div>
       </div>
     </div>
-  </div>
+  </header>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>为什么用宿舍补给站</h2>
+        <p>从挑商品到收货，整条链路都在微信里完成，不装额外应用。</p>
+      </div>
+      <div class="grid-4">
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13l4 4v2h-2" /><path d="M3 6h10v10" /><circle cx="7" cy="18" r="2" /><circle cx="17" cy="18" r="2" /></svg>
+          </div>
+          <h3>送到寝室门口</h3>
+          <p>按楼栋、房间号下单，商家接单后直接送到宿舍，省去下楼排队。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0" /><path d="M5 12v8h14v-8" /><path d="M10 20v-5h4v5" /></svg>
+          </div>
+          <h3>校内商家直供</h3>
+          <p>入驻店铺均经平台审核，商品价格、营业状态由商家实时维护。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></svg>
+          </div>
+          <h3>进度微信提醒</h3>
+          <p>商家接单、商品送达两个节点可收到微信服务通知，不用反复刷新。</p>
+        </div>
+        <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
+          </div>
+          <h3>平台审核保障</h3>
+          <p>商家资质、上线状态由平台管理员统一审核，异常店铺可随时下线。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="flow" class="soft">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>三步拿到你的补给</h2>
+        <p>下单、付款、收货都在微信小程序内完成。</p>
+      </div>
+      <div class="steps">
+        <div class="card step">
+          <h3>挑选商品</h3>
+          <p>按店铺浏览零食、饮料和日用补货，加入订单后填写楼栋与房间号。</p>
+        </div>
+        <div class="card step">
+          <h3>提交订单</h3>
+          <p>确认商品和数量后提交，商家接单时会收到提醒，订单进度实时更新。</p>
+        </div>
+        <div class="card step">
+          <h3>收货完成</h3>
+          <p>商家送达后确认收货，线下完成付款，订单状态变为已完成。</p>
+        </div>
+      </div>
+      <p class="subhead">商家端：提交入驻申请 → 平台审核通过 → 上架商品并接单配送。</p>
+    </div>
+  </section>
+
+  <section id="merchant">
+    <div class="wrap merchant">
+      <div>
+        <span class="eyebrow">商家入驻</span>
+        <h2>校内的店，都欢迎进来</h2>
+        <p>无论是宿舍楼下的超市、奶茶店还是水果摊，都可以在商户端提交申请。平台审核通过后即可上架商品、接收订单。</p>
+        <ul class="checks">
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+            在小程序内填写店铺名称、介绍与联系方式
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+            平台审核通过后开通店铺并设置收款方式
+          </li>
+          <li>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+            上架商品、设置营业状态，随时下架或歇业
+          </li>
+        </ul>
+        <a class="btn btn-primary" href="#open">扫码进入小程序申请</a>
+      </div>
+
+      <div id="open" class="qr-card">
+        <figure>
+          <img src="miniprogram-qrcode.png" alt="宿舍补给站小程序码"
+            onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" />
+          <div style="display:none;width:200px;height:200px;margin:0 auto;border-radius:12px;background:var(--bg-soft);place-items:center;color:var(--ink-3);font-size:13px;text-align:center;padding:16px">
+            小程序码位<br />请将文件放到<br />static/miniprogram-qrcode.png
+          </div>
+          <figcaption>微信扫码，进入「宿舍补给站」小程序</figcaption>
+        </figure>
+        <p class="qr-hint">小程序码请在微信公众平台生成后替换本占位图</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 宿舍补给站 · 服务运行于微信云托管</span>
+      <span>本页面仅作服务介绍，不处理订单；下单与商家操作请在微信小程序内完成</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var el = document.getElementById('status');
+      fetch('/actuator/health', { headers: { Accept: 'application/json' } })
+        .then(function (res) { return res.json(); })
+        .then(function (body) {
+          if (body && body.status === 'UP') {
+            el.textContent = '服务运行中';
+            el.classList.add('ok');
+          } else {
+            el.textContent = '服务维护中';
+            el.classList.add('warn');
+          }
+        })
+        .catch(function () {
+          el.textContent = '状态暂不可用';
+          el.classList.add('warn');
+        });
+    })();
+  </script>
 </body>
-<script src="https://code.jquery.com/jquery-1.12.4.min.js" integrity="sha256-ZosEbRLbNQzLpnKIkEdrPv7lOy9C27hHQ+Xp8a4MxAQ=" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"
-  integrity="sha384-ka7Sk0Gln4gmtz2MlQnikT1wXgYsOg+OMhuP+IlRH9sENBO0LRn5q+8nbTov4+1p" crossorigin="anonymous"></script>
-<script>
-  init();
-  function init() {
-    $.ajax("/api/count", {
-      method: "get",
-    }).done(function (res) {
-      if (res && res.data !== undefined) {
-        $(".count-number").html(res.data);
-      }
-    });
-  }
-  function set(action) {
-    $.ajax("/api/count", {
-      method: "POST",
-      contentType: "application/json; charset=utf-8",
-      dataType: "json",
-      data: JSON.stringify({
-        action: action,
-      }),
-    }).done(function (res) {
-      if (res && res.data !== undefined) {
-        $(".count-number").html(res.data);
-      }
-    });
-  }
-</script>
 
 </html>
