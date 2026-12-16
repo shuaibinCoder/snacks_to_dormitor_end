@@ -771,6 +771,8 @@ public final class SnacksConstants {
     SAVE_CAMPUS("SAVE_CAMPUS"),
     /** 审核并设置店铺的服务校区。 */
     SET_STORE_CAMPUS("SET_STORE_CAMPUS"),
+    /** 设置首页附近校区推荐的运营开关。 */
+    SET_CAMPUS_LOCATION_ENABLED("SET_CAMPUS_LOCATION_ENABLED"),
     /** 新增或修改平台成员。 */
     SAVE_PLATFORM_USER("SAVE_PLATFORM_USER"),
     /** 主动同步中文字典和字段说明。 */
@@ -922,7 +924,7 @@ public final class SnacksConstants {
     }
   }
 
-  /** HTTP 协议支持的 48 个 action；code 必须与小程序调用保持一致。 */
+  /** HTTP 协议支持的 50 个 action；code 必须与小程序调用保持一致。 */
   public enum Action implements Coded {
     /** 初始化固定系统数据。 */
     INIT_COLLECTIONS("initCollections"),
@@ -954,6 +956,10 @@ public final class SnacksConstants {
     LIST_STORES("listStores"),
     /** 列出服务校区。 */
     LIST_CAMPUSES("listCampuses"),
+    /** 首页公开校区与运营开关配置。 */
+    GET_CAMPUS_DISCOVERY("getCampusDiscovery"),
+    /** 管理员设置附近校区运营开关。 */
+    SET_CAMPUS_LOCATION_ENABLED("setCampusLocationEnabled"),
     /** 管理员保存服务校区。 */
     SAVE_CAMPUS("saveCampus"),
     /** 管理员补填或更正店铺校区。 */

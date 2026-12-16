@@ -12,6 +12,7 @@ const orderDeadlineIndex = 'INDEX idx_orders_accept_deadline(status,acceptDeadli
 const specs = {
   users: ['openid:k roles:j status:s', ['UNIQUE(openid)']],
   platform_users: ['openid:k role:s displayName:s phone:s status:s createdBy:k', ['UNIQUE(openid)']],
+  platform_feature_flags: ['enabled:b', []],
   campuses: ['schoolName:s campusName:s latitude:c longitude:c', ['UNIQUE uk_campuses_school_name(schoolName,campusName)']],
   merchant_applications: ['applicantOpenid:k campusId:r storeName:s ownerName:s phone:s wechatContact:s businessHours:s businessCategories:j serviceDescription:t notice:t minimumOrder:n deliveryFee:n deliveryMinutes:n status:s publicMessage:t internalNote:t feeAmount:n paymentInstruction:t assignedOperatorOpenid:k contactLogs:j storeId:k approvedBy:k rejectedBy:k submittedAt:n contactedAt:n paidAt:n approvedAt:n rejectedAt:n', ['INDEX(applicantOpenid,createdAt)', 'INDEX(status,updatedAt)']],
   merchant_payments: ['applicationId:k applicantOpenid:k amount:n paymentMethod:s paymentTime:n voucherFileId:t status:s confirmedBy:k note:t', ['INDEX(applicationId,createdAt)']],
@@ -30,6 +31,7 @@ const specs = {
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
   platform_users: '平台运营、管理员和超级管理员授权。',
+  platform_feature_flags: '平台统一维护的功能开关；无记录则按业务默认关闭。',
   campuses: '平台维护的公共校区目录，仅包含校区中心点，不保存学生或商家位置。',
   merchant_applications: '商家入驻资料、联系过程、付款和审核状态。',
   merchant_payments: '商家入驻线下收款登记，不是在线支付流水。',
@@ -38,7 +40,7 @@ const tableComments = {
   orders: '零食订单、商品快照、状态历史和下单幂等信息。',
   audit_logs: '平台管理操作的不可变审计快照。',
   system_dictionaries: '状态和角色等固定编码的中文字典。',
-  system_collection_schemas: '16 张 MySQL 业务表的字段中文说明。',
+  system_collection_schemas: '17 张 MySQL 业务表的字段中文说明。',
   notifications: '用户站内消息及微信投递业务上下文。',
   notification_deliveries: '站内和微信通道的投递状态与错误诊断。',
   notification_preferences: '用户、模板和订阅身份组合的授权汇总。',
@@ -48,6 +50,8 @@ const tableComments = {
 const types = { c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
+  'platform_feature_flags._id': { label: '功能编码', description: '服务端固定的功能编码。NEARBY_CAMPUS 表示首页附近校区推荐。' },
+  'platform_feature_flags.enabled': { label: '运营开关', description: '0 表示关闭，1 表示启用；只控制业务入口，不代表已取得微信接口权限。' },
   'campuses.schoolName': { label: '学校名称', description: '平台确认的学校全称；与校区名称共同唯一。' },
   'campuses.campusName': { label: '校区名称', description: '同一学校内的校区名称，如本部或东校区。' },
   'campuses.latitude': { label: '校区中心点纬度', description: '公开校区中心点的 GCJ-02 纬度；空表示不参与附近推荐。' },
@@ -73,7 +77,7 @@ const extraFields = {
   'system_dictionaries.description': { label: '字典说明', description: '字典编码的业务用途和适用范围。' },
   'system_dictionaries.items': { label: '字典项', description: '字典项 JSON 数组，每项包含 code、label 和 description。' },
   'system_dictionaries.version': { label: '资源版本', description: '开发期字典资源版本，由初始化服务维护。' },
-  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 16 张 MySQL 业务表之一，全表唯一。' },
+  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 17 张 MySQL 业务表之一，全表唯一。' },
   'system_collection_schemas.name': { label: '业务表名称', description: '业务表用途的中文展示名称。' },
   'system_collection_schemas.description': { label: '业务表说明', description: '业务表的数据内容和使用边界。' },
   'system_collection_schemas.fields': { label: '字段说明', description: '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。' },
@@ -130,7 +134,8 @@ const sql = notes + '\n\n' + entries.map(t => {
 const dictionaries = dictionaryDocuments().map(({ updatedAt, ...d }) => d)
 dictionaries.find(d => d.type === 'AUDIT_ACTION').items.push(
   { code: 'SAVE_CAMPUS', label: '保存校区', description: '管理员创建或更新服务校区及公开中心点。' },
-  { code: 'SET_STORE_CAMPUS', label: '调整店铺服务校区', description: '管理员为店铺补填或更正服务校区。' }
+  { code: 'SET_STORE_CAMPUS', label: '调整店铺服务校区', description: '管理员为店铺补填或更正服务校区。' },
+  { code: 'SET_CAMPUS_LOCATION_ENABLED', label: '设置附近校区开关', description: '管理员开启或关闭首页附近校区推荐。' }
 )
 dictionaries.find(d => d.type === 'AUDIT_TARGET_TYPE').items.push(
   { code: 'CAMPUS', label: '服务校区', description: '平台维护的服务校区目录项。' }
@@ -149,7 +154,7 @@ dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授�
 const schemas = entries.map(t => ({
   _id: t.name,
   collection: t.name,
-  name: t.name === 'campuses' ? '服务校区' : (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
+  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
   description: tableComments[t.name],
   version: 'cloudrun-v1',
   fields: Object.entries(t.columns).map(([field, type]) => fieldMeta(t.name, field, type))
@@ -162,4 +167,4 @@ function write(file, content) {
 if (!process.argv.includes('--resources-only')) write('src/main/resources/db/migration/V1__snacks_business.sql', sql)
 write('src/main/resources/snacks/dictionaries.json', JSON.stringify(dictionaries, null, 2) + '\n')
 write('src/main/resources/snacks/schemas.json', JSON.stringify(schemas, null, 2) + '\n')
-console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 16 张业务表及字典资源；原云函数未修改。')
+console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 17 张业务表及字典资源；原云函数未修改。')

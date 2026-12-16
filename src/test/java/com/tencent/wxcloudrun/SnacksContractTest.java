@@ -23,7 +23,7 @@ class SnacksContractTest {
   static final String[] ACTIONS = ("initCollections getMyIdentity submitMerchantApplication getMyMerchantApplication "
       + "listMerchantApplications getMerchantApplicationDetail markApplicationContacted markApplicationContactFailed "
       + "requestMoreInformation setPaymentPending confirmOfflinePayment approveMerchantApplication "
-      + "rejectMerchantApplication listStores listCampuses saveCampus setStoreCampus getStore getMyStore saveStore setStoreOpen listProducts getProduct "
+      + "rejectMerchantApplication listStores listCampuses getCampusDiscovery setCampusLocationEnabled saveCampus setStoreCampus getStore getMyStore saveStore setStoreOpen listProducts getProduct "
       + "saveProduct toggleProduct createOrder listOrders getOrder updateOrderStatus getMerchantStats "
       + "getAdminDashboard listAdminStores setStorePlatformStatus listPlatformUsers savePlatformUser "
       + "getNotificationConfig getNotificationAdminConfig saveNotificationTemplate recordSubscribePermission "
@@ -50,7 +50,7 @@ class SnacksContractTest {
   }
 
   @Test
-  void all48ActionsHaveExplicitMappings() {
+  void all50ActionsHaveExplicitMappings() {
     IdentityService identity = mock(IdentityService.class);
     ApplicationService applications = mock(ApplicationService.class);
     CatalogService catalog = mock(CatalogService.class);
@@ -58,7 +58,7 @@ class SnacksContractTest {
     PlatformService platform = mock(PlatformService.class);
     NotificationService notices = mock(NotificationService.class);
     SnacksService real = new SnacksService(identity, applications, catalog, orders, platform, notices, mock(CampusService.class));
-    assertEquals(48, real.supportedActions().size());
+    assertEquals(50, real.supportedActions().size());
     assertEquals(new HashSet<>(Arrays.asList(ACTIONS)), real.supportedActions());
     for (String action : ACTIONS) {
       assertDoesNotThrow(() -> real.execute(
@@ -72,7 +72,7 @@ class SnacksContractTest {
   }
 
   @Test
-  void all48ActionsUseCompatibleEnvelopeAndGatewayIdentity() throws Exception {
+  void all50ActionsUseCompatibleEnvelopeAndGatewayIdentity() throws Exception {
     for (String action : ACTIONS) {
       when(service.execute(any(Data.class), eq("gateway-user")))
           .thenReturn(of("_id", "cr_test", "createdAt", 1234567890123L, "items", Arrays.asList(of("price", 123))));
@@ -82,7 +82,7 @@ class SnacksContractTest {
           .andExpect(jsonPath("$.data._id").value("cr_test"))
           .andExpect(jsonPath("$.data.items[0].price").value(123));
     }
-    verify(service, times(48)).execute(any(Data.class), eq("gateway-user"));
+    verify(service, times(50)).execute(any(Data.class), eq("gateway-user"));
   }
 
   /** 使用真实 action、目录服务和实体转换，避免仅模拟响应外壳漏掉字段层级错误。 */

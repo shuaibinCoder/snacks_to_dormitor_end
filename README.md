@@ -10,9 +10,10 @@
 
 ## 服务校区与店铺推荐
 
-- 空新库只需执行最新版 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)。已运行的库先备份，按结构核对后执行 [V3 校区升级 SQL](sql/upgrade/V3__store_campuses.sql)，缺 V2 时先补 V2。不重跑 V1，仍保持自动迁移关闭。
+- 空新库只需执行最新版 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)。已运行的库先备份，按结构核对后执行 [V3 校区升级 SQL](sql/upgrade/V3__store_campuses.sql)，缺 V2 时先补 V2。用 [V4 平台开关 SQL](sql/upgrade/V4__platform_feature_flags.sql) 增加运营开关表（已存在且定义一致则跳过）。不重跑 V1，仍保持自动迁移关闭。
 - 顺序：库升级 → Java 云托管 → 小程序；新 Java 要求新入驻申请携带校区。上线后的旧店仍可直接搜和分享；平台管理员可补录旧店校区或在审核旧申请时选择校区，从而参与校区推荐。
 - `listCampuses` 默认返回有可见店铺的校区，`scope=directory` 用于表单选项；`listStores` 支持 `campusId`，按店名全站搜索不传此参数。`saveCampus` 和 `setStoreCampus` 仅平台管理员及超级管理员可执行并写入审计。目录坐标是公开校区中心点（GCJ-02），学生坐标不会发到 Java。
+- 首页 `getCampusDiscovery` 返回 `nearbyEnabled`（无记录默认关闭）和公开校区；`setCampusLocationEnabled` 仅平台管理员和超级管理员可写，开关变更与审计同事务。业务开关不能替代该 AppID 的微信定位权限。
 - 如需在后台看到最新字段与枚举中文，请由有权人员从「数据库中文说明」执行一次「同步中文说明」，不是建表操作。
 
 ## V1.1：未接单订单自动关闭
@@ -106,13 +107,13 @@
 
 失败响应为 `{ "success": false, "message": "中文提示", "code": "错误码" }`。业务错误一般保留 HTTP 200；身份失败为 401/403，并发或幂等冲突为 409，内部异常为 500 且不暴露 SQL 或堆栈。未知 action 为 `UNKNOWN_ACTION`。
 
-- `SnacksService` 显式注册身份、申请审批、收款、店铺、商品、订单、平台管理、字典和通知共 48 个 action。按 controller / dto / service / dao / model / config 分层。
+- `SnacksService` 显式注册身份、申请审批、收款、店铺、商品、订单、平台管理、字典和通知共 50 个 action。按 controller / dto / service / dao / model / config 分层。
 - 保留 `_id`、camelCase、中文标签、毫秒时间戳及原数组、`null`、`true` 响应语义；金额为整数分，业务日按 `Asia/Shanghai` 计算。
 - `createOrder` 要求 `order.requestId`（8–64 位字母、数字、下划线或连字符）。同一买家同一键和内容返回原订单；内容变化返回 `IDEMPOTENCY_CONFLICT`，不自动重试。
 - 下单以服务端价格计价，合并商品并锁定库存；订单、库存和本单授权绑定同事务。取消/拒单回库存及完成计销量只执行一次。
 - 编辑已有商品必须带加载时的 `product.version`，库存或资料变化会推进版本，过期保存需刷新。业务 ID 使用 `cr_` 前缀，不能当成旧云数据库 ID。
-- 16 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
-- 16 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
+- 17 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
+- 17 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
 
 ## 首位超级管理员初始化（仅测试库）
 

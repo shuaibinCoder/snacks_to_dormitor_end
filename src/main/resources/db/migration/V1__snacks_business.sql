@@ -26,6 +26,13 @@ CREATE TABLE `platform_users` (
   UNIQUE KEY `idx_0` (`openid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台运营、管理员和超级管理员授权。';
 
+CREATE TABLE `platform_feature_flags` (
+  `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '服务端固定的功能编码。NEARBY_CAMPUS 表示首页附近校区推荐。' PRIMARY KEY,
+  `enabled` TINYINT NOT NULL DEFAULT 0 COMMENT '0 表示关闭，1 表示启用；只控制业务入口，不代表已取得微信接口权限。',
+  `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
+  `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台统一维护的功能开关；无记录则按业务默认关闭。';
+
 CREATE TABLE `campuses` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
   `schoolName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '平台确认的学校全称；与校区名称共同唯一。',
@@ -197,7 +204,7 @@ CREATE TABLE `system_dictionaries` (
 
 CREATE TABLE `system_collection_schemas` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
-  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 16 张 MySQL 业务表之一，全表唯一。',
+  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 17 张 MySQL 业务表之一，全表唯一。',
   `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '业务表用途的中文展示名称。',
   `description` TEXT COMMENT '业务表的数据内容和使用边界。',
   `fields` JSON COMMENT '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。',
@@ -205,7 +212,7 @@ CREATE TABLE `system_collection_schemas` (
   `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   UNIQUE KEY `idx_0` (`collection`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='16 张 MySQL 业务表的字段中文说明。';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='17 张 MySQL 业务表的字段中文说明。';
 
 CREATE TABLE `notifications` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,

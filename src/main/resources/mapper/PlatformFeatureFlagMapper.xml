@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tencent.wxcloudrun.dao.PlatformFeatureFlagMapper">
+  <resultMap id="featureMap" type="com.tencent.wxcloudrun.model.PlatformFeatureFlag">
+    <id property="id" column="_id"/>
+    <result property="enabled" column="enabled"/>
+    <result property="createdAt" column="createdAt"/>
+    <result property="updatedAt" column="updatedAt"/>
+  </resultMap>
+  <select id="selectById" resultMap="featureMap">
+    SELECT `_id`, `enabled`, `createdAt`, `updatedAt` FROM `platform_feature_flags` WHERE `_id`=#{id}<if test="lock"> FOR UPDATE</if>
+  </select>
+  <insert id="ensureDisabled">
+    INSERT INTO `platform_feature_flags` (`_id`, `enabled`, `createdAt`, `updatedAt`)
+    VALUES (#{id}, 0, #{time}, #{time}) ON DUPLICATE KEY UPDATE `_id`=`_id`
+  </insert>
+  <update id="updateEnabled">
+    UPDATE `platform_feature_flags` SET `enabled`=#{enabled}, `updatedAt`=#{time} WHERE `_id`=#{id}
+  </update>
+</mapper>

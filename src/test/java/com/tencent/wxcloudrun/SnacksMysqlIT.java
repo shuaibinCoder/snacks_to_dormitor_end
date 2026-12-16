@@ -136,7 +136,7 @@ class SnacksMysqlIT {
 
   @Test
   void migrationJsonContractsAndAtomicApproval() {
-    assertEquals(16, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
+    assertEquals(17, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
     assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class) >= 1);
     Data identity = object("getMyIdentity", seller, new Data());
     assertTrue(identity.array("roles").contains("MERCHANT_OWNER"));
@@ -185,6 +185,30 @@ class SnacksMysqlIT {
     call("setStorePlatformStatus", admin, of("storeId", storeId, "platformStatus", "SUSPENDED"));
     assertTrue(list("listStores", buyer, of("campusId", unlisted)).isEmpty());
     assertFalse(list("listCampuses", buyer, new Data()).stream().anyMatch(c -> c.text("_id").equals(unlisted)));
+  }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void campusDiscoverySwitchDefaultsOffAndChangesOnlyWithPlatformAdminAudit() throws Exception {
+    Data discovery = object("getCampusDiscovery", buyer, new Data());
+    assertEquals(false, discovery.get("nearbyEnabled"));
+    assertTrue(discovery.array("campuses").stream().map(row -> new Data((Map<String, ?>) row))
+        .anyMatch(campus -> campusId.equals(campus.text("_id"))));
+    assertEquals(0, count("SELECT COUNT(*) FROM platform_feature_flags"), "公开读取不写默认开关");
+    assertThrows(BusinessException.class, () -> call("setCampusLocationEnabled", seller, of("nearbyEnabled", true)));
+    assertThrows(BusinessException.class, () -> call("setCampusLocationEnabled", buyer, of("nearbyEnabled", true)));
+    assertThrows(BusinessException.class, () -> call("setCampusLocationEnabled", admin, of("nearbyEnabled", "true")));
+    assertEquals(0, count("SELECT COUNT(*) FROM platform_feature_flags"));
+
+    List<Object> changes = race(() -> call("setCampusLocationEnabled", admin, of("nearbyEnabled", true)),
+        () -> call("setCampusLocationEnabled", admin, of("nearbyEnabled", true)));
+    assertTrue(changes.stream().allMatch(change -> change instanceof Data && ((Data) change).flag("nearbyEnabled")));
+    assertTrue(object("getCampusDiscovery", buyer, new Data()).flag("nearbyEnabled"));
+    assertFalse(object("setCampusLocationEnabled", admin, of("nearbyEnabled", false)).flag("nearbyEnabled"));
+    assertFalse(object("getCampusDiscovery", buyer, new Data()).flag("nearbyEnabled"));
+    assertEquals(1, count("SELECT COUNT(*) FROM platform_feature_flags"));
+    assertEquals(2, count("SELECT COUNT(*) FROM audit_logs WHERE operatorOpenid=? AND targetId=? AND action=?",
+        admin, "NEARBY_CAMPUS", "SET_CAMPUS_LOCATION_ENABLED"));
   }
 
   @Test

@@ -2,6 +2,7 @@ package com.tencent.wxcloudrun.service;
 
 import com.tencent.wxcloudrun.dao.CampusMapper;
 import com.tencent.wxcloudrun.dao.StoreMapper;
+import com.tencent.wxcloudrun.dao.PlatformFeatureFlagMapper;
 import com.tencent.wxcloudrun.dto.Data;
 import com.tencent.wxcloudrun.model.*;
 import org.springframework.dao.DuplicateKeyException;
@@ -15,20 +16,44 @@ import static com.tencent.wxcloudrun.dto.Data.*;
 
 @Service
 public class CampusService {
+  private static final String NEARBY_CAMPUS = "NEARBY_CAMPUS";
   private final CampusMapper campuses;
   private final StoreMapper stores;
   private final IdentityService identity;
+  private final PlatformFeatureFlagMapper flags;
 
-  public CampusService(CampusMapper campuses, StoreMapper stores, IdentityService identity) {
+  public CampusService(CampusMapper campuses, StoreMapper stores, IdentityService identity, PlatformFeatureFlagMapper flags) {
     this.campuses = campuses;
     this.stores = stores;
     this.identity = identity;
+    this.flags = flags;
   }
 
   /** 默认仅返回有可见店铺的校区；入驻目录包含尚无商家的校区。 */
   public List<Data> list(Data e) {
     boolean directory = "directory".equals(e.text("scope"));
     return campuses.selectList(!directory).stream().map(CampusService::campusView).collect(Collectors.toList());
+  }
+
+  /** 首页读取公开校区和运营开关，不涉及用户位置或微信授权状态。 */
+  public Data discovery() {
+    PlatformFeatureFlag flag = flags.selectById(NEARBY_CAMPUS, false);
+    return of("nearbyEnabled", flag != null && flag.isEnabled(), "campuses", list(new Data()));
+  }
+
+  public Data setNearbyEnabled(Data e, String openid) {
+    PlatformUser admin = identity.requirePlatform(openid, codes(PlatformRole.ADMIN, PlatformRole.SUPER));
+    require(e.get("nearbyEnabled") instanceof Boolean, "请提供正确的附近校区开关状态");
+    boolean enabled = e.flag("nearbyEnabled");
+    long now = now();
+    flags.ensureDisabled(NEARBY_CAMPUS, now);
+    PlatformFeatureFlag before = flags.selectById(NEARBY_CAMPUS, true);
+    if (before.isEnabled() != enabled) {
+      require(flags.updateEnabled(NEARBY_CAMPUS, enabled, now) == 1, "附近校区开关保存失败");
+      identity.audit(admin, AuditAction.SET_CAMPUS_LOCATION_ENABLED.code(), AuditTargetType.SYSTEM.code(), NEARBY_CAMPUS,
+          of("nearbyEnabled", before.isEnabled()), of("nearbyEnabled", enabled), "");
+    }
+    return of("nearbyEnabled", enabled);
   }
 
   public Campus requireCampus(String id) {

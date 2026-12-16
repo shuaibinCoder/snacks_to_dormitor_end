@@ -787,6 +787,11 @@
         "code": "SET_STORE_CAMPUS",
         "label": "调整店铺服务校区",
         "description": "管理员为店铺补填或更正服务校区。"
+      },
+      {
+        "code": "SET_CAMPUS_LOCATION_ENABLED",
+        "label": "设置附近校区开关",
+        "description": "管理员开启或关闭首页附近校区推荐。"
       }
     ],
     "version": "2026-10-26-v4"

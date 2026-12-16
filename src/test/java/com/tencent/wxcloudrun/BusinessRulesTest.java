@@ -84,7 +84,8 @@ class BusinessRulesTest {
     Data store = labels.decorate(Store.class, of("approvalStatus", "APPROVED", "businessStatus", "OPEN"));
     assertTrue(store.flag("isOpen"));
     assertEquals("APPROVED", store.text("auditStatus"));
-    assertEquals(16, labels.schemas.size());
+    assertEquals(17, labels.schemas.size());
+    assertEquals("设置附近校区开关", labels.label("AUDIT_ACTION", "SET_CAMPUS_LOCATION_ENABLED"));
     assertEquals("发送中",
         labels.decorate(NotificationDelivery.class, of("deliveryStatus", "SENDING")).text("deliveryStatusLabel"));
     assertEquals("结果未知",
