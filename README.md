@@ -167,26 +167,29 @@ SELECT ROW_COUNT() AS created_admin_count;
 
 切到 `cloudfunction` 仅让本机本次运行重新访问原库：MySQL 测试订单、库存、角色、消息不会回写，原库也不会自动出现在 MySQL。这不是生产数据回滚方案；正式全量切换前需另行安排迁移、在途订单、上线窗口与回滚数据方案。
 
-## 验证、打包与健康检查
+## 发布前验证、镜像构建与健康检查
+
+在完整的 Java 仓库根目录，对**待部署的同一个提交**先用 Java 11 执行验证，通过后再提交给云托管构建：
 
 ```sh
-mvn -B -ntp test
-mvn -B -ntp package
-# 需要本机 Docker 可用，启动独立 MySQL 8.0.36 容器，不连接其他数据库
-mvn -B -ntp -Pmysql-it verify
+# 常规发布前验证：单测与 V1/V2 SQL 文件的结构一致性检查，不连接数据库
+mvn -B -ntp clean verify
+# 涉及 SQL 或订单事务时可改用此命令，需 Docker，只使用测试启动的独立 MySQL 8.0.36
+mvn -B -ntp -Pmysql-it clean verify
 ```
 
 本机 Maven 不在 PATH 时，可使用：
 
 ```sh
-"/Applications/IntelliJ IDEA CE.app/Contents/plugins/maven/lib/maven3/bin/mvn" -B -ntp -f /Users/shuaibin/IdeaProjects/snacks_to_dormitor_end/pom.xml package
+"/Applications/IntelliJ IDEA CE.app/Contents/plugins/maven/lib/maven3/bin/mvn" -B -ntp -f /Users/shuaibin/IdeaProjects/snacks_to_dormitor_end/pom.xml clean verify
 ```
 
-- 普通 `test` 不要求 MySQL，覆盖 45 个 action 的契约、身份权限、参数、状态、通知，及 15 组实体/Mapper/XML、JSON TypeHandler 和历史建表 COMMENT 检查。本次 Java 11 `clean package` 成功，39 项通过、1 项共享库只读检查按配置跳过；覆盖模板缺记录读取、首次及后续保存、非法请求、权限拦截和数据库/审计错误传播，并增加响应类型兼容、HTTP 微信错误保留、非法响应、测试授权投递及未知结果不重发回归。
-- `mysql-it` 仅对自身创建的隔离 MySQL 容器显式开启迁移和种子数据，执行原业务回归，不改变本地或云端默认开关。新增模板首次保存、并发首次保存及审计失败事务回滚用例；这些用例已通过编译，但本机无 Docker，尚未实际执行，不以单元测试代替真实 SQL/回滚验收。微信客户端使用测试替身，不会发真实消息。
+- 云托管镜像只复制 `src/main` 并用 `-Dmaven.test.skip=true` 打包，不编译或运行测试，也不复制 `sql/upgrade/`。这不改变 V2 的人工执行方式，不替代发布前对目标库的核对。
+- 常规验证覆盖 45 个 action 的契约、身份权限、订单状态和通知，以及实体/Mapper/XML、建表注释和 V1/V2 的结构一致性。共享库的可选只读检查默认跳过。
+- `mysql-it` 仅对自身启动的隔离 MySQL 容器开启迁移和种子数据，验证事务、并发与回滚，不改变本地或云端默认开关。微信客户端使用测试替身，不会发真实消息。
 - 制品为 `target/springboot-wxcloudrun-1.0.jar`。构建目录 `target/` 和本地 `.idea/` 不应提交。
 - 存活探针：`/actuator/health/liveness`；就绪探针：`/actuator/health/readiness`（含数据库）；综合健康：`/actuator/health`。业务端口默认 80，健康接口不返回内部详情。
-- MySQL 集成测试本次未执行；未部署、发布或完成手机真机验收。小程序本机切换的 Node 回归见配套项目 README。后续可从真实“我的 → 管理页按钮 → 确认框”验证本机切换、其他设备不变及冷启动恢复 Java，再验证业务、跨后端旧分享、图片与订阅手势。
+- 镜像构建成功不等于完成线上验收；部署后仍需检查就绪探针和小程序业务调用。
 - 编译与运行统一使用 Java 11，Dockerfile 构建镜像为 `maven:3.9.9-eclipse-temurin-11`，运行镜像为 `eclipse-temurin:11-jre-jammy`。Spring Boot 暂保留 2.5.5；生产发布前必须另行完成依赖支持状态和安全升级评估。云端需重新构建部署新版本才能更新 Java，单纯重启旧镜像不会生效。
 
 ## 原计数器示例（默认关闭）

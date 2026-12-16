@@ -5,15 +5,14 @@ FROM maven:3.9.9-eclipse-temurin-11 AS build
 # 指定构建过程中的工作目录
 WORKDIR /app
 
-# 将src目录下所有文件，拷贝到工作目录中src目录下（.gitignore/.dockerignore中文件除外）
-COPY src /app/src
+# 发布前单独完成测试（见 README）；云托管构建只复制生产源码和资源。
+COPY src/main /app/src/main
 
 # 将pom.xml文件，拷贝到工作目录下
 COPY settings.xml pom.xml /app/
 
-# 执行代码编译命令
-# 自定义settings.xml, 选用国内镜像源以提高下载速度
-RUN mvn -B -s /app/settings.xml -f /app/pom.xml clean package
+# 只编译和打包生产 JAR，不编译或执行测试；依赖仍使用项目的 Maven 镜像配置。
+RUN mvn -B -s /app/settings.xml -f /app/pom.xml -Dmaven.test.skip=true clean package
 
 # Java 11 运行时镜像包含 JRE 和 HTTPS 根证书，与 Maven 编译版本一致。
 FROM eclipse-temurin:11-jre-jammy
