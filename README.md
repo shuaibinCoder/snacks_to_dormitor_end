@@ -5,7 +5,7 @@
 
 基于原微信云托管模板，使用 Java 11、Spring Boot 2.5.5、MyBatis 和 MySQL 实现宿舍零食业务；保留 Flyway 依赖和脚本，但默认关闭自动迁移。Java 独立执行原云函数的 45 个 action，不转发云函数，也不运行 JavaScript。
 
-配套小程序：`/Users/shuaibin/WeChatProjects/snacks_to_dormitory`。原 `cloudfunctions/` 和云数据库保持独立；本服务仅使用新的 MySQL 测试库，不迁移、不双写、不自动切流。商品图片暂时沿用原微信云存储，MySQL 只保存文件 ID。
+配套小程序：`/Users/shuaibin/WeChatProjects/snacks_to_dormitory`。Java 云托管是唯一维护的业务后端；原 `cloudfunctions/` 和旧云数据库仅作历史保留，后续不再同步更新、部署或验收。商品图片继续使用微信云存储，MySQL 只保存文件 ID。
 
 
 ## V1.1：未接单订单自动关闭
@@ -13,6 +13,7 @@
 - **空的新库**只执行一次 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)，已包含接单截止字段及扫描索引，不执行 V2。
 - **已执行旧版 V1 的库**先备份，再按 [V2 存量库升级 SQL](sql/upgrade/V2__order_accept_deadline.sql) 的注释核对字段与索引。两项都缺时执行一次 V2；都已匹配则跳过；不重跑 V1。升级 SQL 在应用资源目录之外，只供手工执行。已有订单的截止时间默认为 `0`，不会因这次升级被关闭。
 - 保持自动迁移关闭。若某环境已有旧版 V1 的 Flyway 历史记录，新文件的校验和会不同，不要直接启用 Flyway 或执行 `repair`。
+- `initCollections` 成功不代表订单表已升级。发布后通过小程序实际调用 `listOrders`；新订单无法打开或列表报 HTTP 500 时，在云托管日志检查对应请求，并确认承接流量的版本及其连接的 MySQL 是否已补齐 V2。
 - 新订单默认有 5 分钟接单窗口。后台约每 15 秒扫描，按店铺、订单和商品加锁逐单处理，关闭状态、库存恢复与双方站内信在同一事务。详情读取和人工接单操作也会校验到期时间。超时不消耗微信授权。
 - 云托管需要至少一个运行实例，才能在没有小程序请求时执行定时扫描。若缩到 0，下次启动后补扫；查看详情和尝试处理时也会补关单。`ORDER_TIMEOUT_ENABLED=false` 会关闭扫描且不再给新单设置时限，已设定的截止时限仍有效；数据库字段仍须先添加。
 - Spring/MyBatis 联调测试使用独立 MySQL 容器，执行 `mvn -Pmysql-it verify`（需要 Docker）。可选的共享库只读检查与当前 V1 结构比对，不执行建表或变更。

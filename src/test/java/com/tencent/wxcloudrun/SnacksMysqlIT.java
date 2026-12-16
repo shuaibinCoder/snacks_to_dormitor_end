@@ -13,8 +13,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.core.NestedExceptionUtils;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.*;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -265,6 +267,21 @@ class SnacksMysqlIT {
   }
 
   @Test
+  void productToggleRequiresCurrentVersionAndUpdatesBuyerCatalog() {
+    Data item = object("getProduct", seller, of("productId", productId));
+    Data off = of("id", productId, "status", "OFF", "version", item.number("version"));
+    assertEquals(true, call("toggleProduct", seller, of("product", off)));
+    assertTrue(object("getStore", buyer, of("storeId", storeId)).array("products").isEmpty());
+    assertThrows(BusinessException.class, () -> call("toggleProduct", seller,
+        of("product", new Data(off).with("status", "ON"))));
+    Data current = object("getProduct", seller, of("productId", productId));
+    assertEquals(true, call("toggleProduct", seller,
+        of("product", new Data(off).with("status", "ON", "version", current.number("version")))));
+    assertEquals(1, object("getStore", buyer, of("storeId", storeId)).array("products").size());
+    assertEquals(10, products.selectById(productId, false).getStock());
+  }
+
+  @Test
   void concurrentApprovalCreatesOnlyOneStoreAndOneAudit() throws Exception {
     String applicant = "new_" + id();
     String otherAdmin = "other_" + id();
@@ -333,7 +350,8 @@ class SnacksMysqlIT {
     assertEquals("ACCEPTED", status(id, seller, "ACCEPTED").text("status"));
     assertEquals("UNKNOWN", grants.selectById(grant, false).getStatus());
     String notificationId = jdbc.queryForObject(
-        "SELECT notificationId FROM notification_deliveries WHERE subscriptionGrantId=?", String.class, grant);
+        "SELECT notificationId FROM notification_deliveries WHERE subscriptionGrantId=? AND channel='WECHAT_SUBSCRIBE'",
+        String.class, grant);
     NotificationDelivery sent = deliveries.selectByNotification(notificationId, "WECHAT_SUBSCRIBE", false);
     assertEquals("UNKNOWN", sent.getDeliveryStatus());
   }
@@ -427,12 +445,10 @@ class SnacksMysqlIT {
         + "BEGIN IF NEW.action='SAVE_NOTIFICATION_TEMPLATE' THEN "
         + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='测试审计失败'; END IF; END");
     try {
-      assertThrows(org.springframework.dao.DataAccessException.class,
-          () -> call("saveNotificationTemplate", admin, templateInput("changed-template")));
+      assertAuditTriggerFailure("changed-template");
       assertEquals(before, Entities.snapshot(templates.selectByKey(TEMPLATE_KEY)));
       jdbc.update("DELETE FROM notification_templates WHERE `key`=?", TEMPLATE_KEY);
-      assertThrows(org.springframework.dao.DataAccessException.class,
-          () -> call("saveNotificationTemplate", admin, templateInput("first-template")));
+      assertAuditTriggerFailure("first-template");
       assertNull(templates.selectByKey(TEMPLATE_KEY));
       assertEquals(0, count("SELECT COUNT(*) FROM audit_logs WHERE action=? AND operatorOpenid=?",
           AuditAction.SAVE_NOTIFICATION_TEMPLATE.code(), admin));
@@ -440,6 +456,15 @@ class SnacksMysqlIT {
       jdbc.execute("DROP TRIGGER fail_template_audit");
       templates.insertIgnore(existing);
     }
+  }
+
+  private void assertAuditTriggerFailure(String templateId) {
+    RuntimeException error = assertThrows(RuntimeException.class,
+        () -> call("saveNotificationTemplate", admin, templateInput(templateId)));
+    Throwable cause = NestedExceptionUtils.getMostSpecificCause(error);
+    assertTrue(cause instanceof SQLException, "必须由测试审计触发器导致回滚");
+    assertEquals("45000", ((SQLException) cause).getSQLState());
+    assertEquals("测试审计失败", cause.getMessage());
   }
 
   private Data templateInput(String templateId) {
