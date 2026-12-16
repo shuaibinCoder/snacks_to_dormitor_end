@@ -28,7 +28,7 @@ public class CatalogService {
 
   /** 店铺列表查询条件由固定 Mapper 参数表达，不接受动态列名。 */
   public List<Data> stores(Data e) {
-    return view.list(stores.selectPublic(e.text("keyword"), MAX_LIST_SIZE));
+    return view.list(stores.selectPublic(e.text("keyword"), e.text("campusId"), MAX_LIST_SIZE));
   }
 
   /** 返回已审核且平台有效的店铺详情及在售商品。 */

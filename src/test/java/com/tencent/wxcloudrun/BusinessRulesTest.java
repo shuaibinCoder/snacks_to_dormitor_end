@@ -84,7 +84,7 @@ class BusinessRulesTest {
     Data store = labels.decorate(Store.class, of("approvalStatus", "APPROVED", "businessStatus", "OPEN"));
     assertTrue(store.flag("isOpen"));
     assertEquals("APPROVED", store.text("auditStatus"));
-    assertEquals(15, labels.schemas.size());
+    assertEquals(16, labels.schemas.size());
     assertEquals("发送中",
         labels.decorate(NotificationDelivery.class, of("deliveryStatus", "SENDING")).text("deliveryStatusLabel"));
     assertEquals("结果未知",
@@ -277,7 +277,7 @@ class BusinessRulesTest {
     old.setId("application");
     old.setStatus("APPROVED");
     when(applications.selectLatest("applicant", true)).thenReturn(old);
-    ApplicationService service = new ApplicationService(applications, null, null, null, identity, null, null);
+    ApplicationService service = new ApplicationService(applications, null, null, null, identity, null, null, mock(CampusService.class));
     assertThrows(BusinessException.class, () -> service.submit(
         of("application", of("storeName", "测试店铺", "ownerName", "经营者", "phone", "13800000000")), "applicant"));
     verify(applications, never()).updateSubmission(any());

@@ -8,6 +8,13 @@
 配套小程序：`/Users/shuaibin/WeChatProjects/snacks_to_dormitory`。Java 云托管是唯一维护的业务后端；原 `cloudfunctions/` 和旧云数据库仅作历史保留，后续不再同步更新、部署或验收。商品图片继续使用微信云存储，MySQL 只保存文件 ID。
 
 
+## 服务校区与店铺推荐
+
+- 空新库只需执行最新版 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)。已运行的库先备份，按结构核对后执行 [V3 校区升级 SQL](sql/upgrade/V3__store_campuses.sql)，缺 V2 时先补 V2。不重跑 V1，仍保持自动迁移关闭。
+- 顺序：库升级 → Java 云托管 → 小程序；新 Java 要求新入驻申请携带校区。上线后的旧店仍可直接搜和分享；平台管理员可补录旧店校区或在审核旧申请时选择校区，从而参与校区推荐。
+- `listCampuses` 默认返回有可见店铺的校区，`scope=directory` 用于表单选项；`listStores` 支持 `campusId`，按店名全站搜索不传此参数。`saveCampus` 和 `setStoreCampus` 仅平台管理员及超级管理员可执行并写入审计。目录坐标是公开校区中心点（GCJ-02），学生坐标不会发到 Java。
+- 如需在后台看到最新字段与枚举中文，请由有权人员从「数据库中文说明」执行一次「同步中文说明」，不是建表操作。
+
 ## V1.1：未接单订单自动关闭
 
 - **空的新库**只执行一次 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)，已包含接单截止字段及扫描索引，不执行 V2。
@@ -99,13 +106,13 @@
 
 失败响应为 `{ "success": false, "message": "中文提示", "code": "错误码" }`。业务错误一般保留 HTTP 200；身份失败为 401/403，并发或幂等冲突为 409，内部异常为 500 且不暴露 SQL 或堆栈。未知 action 为 `UNKNOWN_ACTION`。
 
-- `SnacksService` 显式注册身份、申请审批、收款、店铺、商品、订单、平台管理、字典和通知共 45 个 action。按 controller / dto / service / dao / model / config 分层。
+- `SnacksService` 显式注册身份、申请审批、收款、店铺、商品、订单、平台管理、字典和通知共 48 个 action。按 controller / dto / service / dao / model / config 分层。
 - 保留 `_id`、camelCase、中文标签、毫秒时间戳及原数组、`null`、`true` 响应语义；金额为整数分，业务日按 `Asia/Shanghai` 计算。
 - `createOrder` 要求 `order.requestId`（8–64 位字母、数字、下划线或连字符）。同一买家同一键和内容返回原订单；内容变化返回 `IDEMPOTENCY_CONFLICT`，不自动重试。
 - 下单以服务端价格计价，合并商品并锁定库存；订单、库存和本单授权绑定同事务。取消/拒单回库存及完成计销量只执行一次。
 - 编辑已有商品必须带加载时的 `product.version`，库存或资料变化会推进版本，过期保存需刷新。业务 ID 使用 `cr_` 前缀，不能当成旧云数据库 ID。
-- 15 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
-- 15 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
+- 16 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
+- 16 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
 
 ## 首位超级管理员初始化（仅测试库）
 
@@ -191,6 +198,23 @@ mvn -B -ntp -Pmysql-it clean verify
 - 存活探针：`/actuator/health/liveness`；就绪探针：`/actuator/health/readiness`（含数据库）；综合健康：`/actuator/health`。业务端口默认 80，健康接口不返回内部详情。
 - 镜像构建成功不等于完成线上验收；部署后仍需检查就绪探针和小程序业务调用。
 - 编译与运行统一使用 Java 11，Dockerfile 构建镜像为 `maven:3.9.9-eclipse-temurin-11`，运行镜像为 `eclipse-temurin:11-jre-jammy`。Spring Boot 暂保留 2.5.5；生产发布前必须另行完成依赖支持状态和安全升级评估。云端需重新构建部署新版本才能更新 Java，单纯重启旧镜像不会生效。
+
+### 源码部署已构建成功，但推送 TCR 失败
+
+如果日志已经有 `BUILD SUCCESS` 和镜像导出成功，却在 `Pushing Docker image to TCR` 后报 `blob unknown to registry`，应先排查镜像仓库推送，不要为此改 Java、数据库脚本或服务端口。可先用同一提交重试一次。若复现，把失败版本、时间、镜像标签、报错摘要与构建日志提交给微信云托管/腾讯云支持排查。
+
+日志若同时出现 `exporting attestation manifest` 与 `exporting manifest list`，可以用下面的方法绕开平台的源码构建与推送：在有 Docker Buildx 的机器或 CI 上，用同一已验证提交构建单个 `linux/amd64` 镜像，关闭附加构建证明和 SBOM，推到自己有权写入、云托管能拉取的 TCR 仓库。不要在 Dockerfile 或服务运行环境变量中设置 Buildx 开关，这些参数属于执行构建的客户端。
+
+```sh
+# 在 Java 仓库根目录执行；使用自己的命名空间和仓库名，并把下面的标签换为本次发布的唯一值。
+IMAGE='ccr.ccs.tencentyun.com/你的命名空间/你的镜像仓库:v1.1-唯一标签'
+docker login ccr.ccs.tencentyun.com
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+  --output type=registry,oci-mediatypes=false --tag "$IMAGE" .
+docker buildx imagetools inspect "$IMAGE"
+```
+
+镜像推送和检查成功后，在原服务 `springboot-odu4` 的新版本发布中选镜像部署并填写该镜像地址，不要新建服务或修改小程序中的服务名。沿用已有端口、运行环境变量和探针设置；发布后按 [云托管镜像部署说明](https://docs.cloudbase.net/run/deploy/deploy/deploying-image) 验证新版本。此路径绕开平台的源码推送步骤，不证明平台故障的具体原因，也不执行 V2 SQL。
 
 ## 原计数器示例（默认关闭）
 

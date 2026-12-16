@@ -19,9 +19,10 @@ public class ApplicationService {
   private final IdentityService identity;
   private final NotificationService notices;
   private final EntityView view;
+  private final CampusService campuses;
 
   public ApplicationService(MerchantApplicationMapper applications, MerchantPaymentMapper payments, StoreMapper stores,
-      UserMapper users, IdentityService identity, NotificationService notices, EntityView view) {
+      UserMapper users, IdentityService identity, NotificationService notices, EntityView view, CampusService campuses) {
     this.applications = applications;
     this.payments = payments;
     this.stores = stores;
@@ -29,6 +30,7 @@ public class ApplicationService {
     this.identity = identity;
     this.notices = notices;
     this.view = view;
+    this.campuses = campuses;
   }
 
   /** 首次提交或驳回后重提共用资料白名单；平台内部字段不能由客户端覆盖。 */
@@ -43,6 +45,7 @@ public class ApplicationService {
     require(old == null || oneOf(old.getStatus(), codes(ApplicationStatus.DRAFT,
         ApplicationStatus.NEED_MORE_INFO, ApplicationStatus.REJECTED, ApplicationStatus.CONTACT_FAILED)),
         "当前申请正在处理中，请勿重复提交");
+    fields.setCampusId(campuses.requireCampus(in.text("campusId")).getId());
     List<Object> rawCategories = in.array("businessCategories");
     require(rawCategories.size() <= MAX_APPLICATION_CATEGORIES
         && rawCategories.stream().allMatch(v -> v instanceof String && ((String) v).length() <= 100), "主营品类不正确");
@@ -79,6 +82,7 @@ public class ApplicationService {
   }
 
   private void applySubmission(MerchantApplication target, MerchantApplication source) {
+    target.setCampusId(source.getCampusId());
     target.setStoreName(source.getStoreName());
     target.setOwnerName(source.getOwnerName());
     target.setPhone(source.getPhone());
@@ -205,7 +209,7 @@ public class ApplicationService {
         break;
       }
       case APPROVE_MERCHANT_APPLICATION:
-        return approve(application, operator, note);
+        return approve(application, operator, note, e.text("campusId"));
       case REJECT_MERCHANT_APPLICATION: {
         require(!oneOf(current, codes(ApplicationStatus.APPROVED, ApplicationStatus.SUSPENDED)),
             "已通过的申请不能直接拒绝，请暂停店铺");
@@ -242,15 +246,19 @@ public class ApplicationService {
   }
 
   /** 店铺、商家角色、申请状态和审计在同一事务提交，任何一步失败都整体回滚。 */
-  private Data approve(MerchantApplication application, PlatformUser operator, String note) {
+  private Data approve(MerchantApplication application, PlatformUser operator, String note, String legacyCampusId) {
     require(ApplicationStatus.PAID.matches(application.getStatus()), "只有已确认付款的申请可以审核通过");
     Data before = Entities.snapshot(application);
+    String selected = application.getCampusId();
+    String campusId = campuses.requireCampus(selected == null || selected.isEmpty() ? legacyCampusId : selected).getId();
+    application.setCampusId(campusId);
     String owner = application.getApplicantOpenid();
     User user = identity.ensure(owner);
     Store existing = identity.owned(owner);
     Store store = new Store();
     store.setOwnerOpenid(owner);
     store.setApplicationId(application.getId());
+    store.setCampusId(campusId);
     store.setName(application.getStoreName());
     store.setOwnerName(application.getOwnerName());
     store.setPhone(application.getPhone());
@@ -289,7 +297,7 @@ public class ApplicationService {
     require(applications.updateProgress(Entities.update(application), ApplicationStatus.PAID.code()) == 1,
         "申请状态已变化，请刷新后重试");
     Data patch = of("status", ApplicationStatus.APPROVED.code(), "storeId", storeId,
-        "approvedAt", application.getApprovedAt(), "approvedBy", operator.getOpenid());
+        "approvedAt", application.getApprovedAt(), "approvedBy", operator.getOpenid(), "campusId", campusId);
     identity.audit(operator, AuditAction.APPROVE_MERCHANT_APPLICATION.code(),
         AuditTargetType.MERCHANT_APPLICATION.code(), application.getId(), before, patch, note);
     tell(application, NotificationType.APPLICATION_APPROVED.code(),

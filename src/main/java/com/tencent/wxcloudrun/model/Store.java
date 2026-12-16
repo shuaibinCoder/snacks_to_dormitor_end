@@ -12,6 +12,8 @@ public class Store extends BusinessEntity {
   private String ownerOpenid;
   /** 来源入驻申请 ID。 */
   private String applicationId;
+  /** 平台校区目录 ID；存量未补齐时为空。 */
+  private String campusId;
   /** 对顾客展示的店铺名称。 */
   private String name;
   /** 店铺头像使用的 Emoji 文本。 */

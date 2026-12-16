@@ -112,6 +112,57 @@
     ]
   },
   {
+    "_id": "campuses",
+    "collection": "campuses",
+    "name": "服务校区",
+    "description": "平台维护的公共校区目录，仅包含校区中心点，不保存学生或商家位置。",
+    "version": "cloudrun-v1",
+    "fields": [
+      {
+        "field": "_id",
+        "label": "记录 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。"
+      },
+      {
+        "field": "schoolName",
+        "label": "学校名称",
+        "type": "VARCHAR(255) NOT NULL DEFAULT ''",
+        "description": "平台确认的学校全称；与校区名称共同唯一。"
+      },
+      {
+        "field": "campusName",
+        "label": "校区名称",
+        "type": "VARCHAR(255) NOT NULL DEFAULT ''",
+        "description": "同一学校内的校区名称，如本部或东校区。"
+      },
+      {
+        "field": "latitude",
+        "label": "校区中心点纬度",
+        "type": "DECIMAL(9,6)",
+        "description": "公开校区中心点的 GCJ-02 纬度；空表示不参与附近推荐。"
+      },
+      {
+        "field": "longitude",
+        "label": "校区中心点经度",
+        "type": "DECIMAL(9,6)",
+        "description": "公开校区中心点的 GCJ-02 经度；空表示不参与附近推荐。"
+      },
+      {
+        "field": "createdAt",
+        "label": "创建时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录创建时间的 Unix 毫秒值，由服务端写入。"
+      },
+      {
+        "field": "updatedAt",
+        "label": "更新时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录最后更新时间的 Unix 毫秒值，由服务端写入。"
+      }
+    ]
+  },
+  {
     "_id": "merchant_applications",
     "collection": "merchant_applications",
     "name": "商家入驻申请",
@@ -129,6 +180,12 @@
         "label": "申请人身份ID",
         "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
         "description": "提交商家申请的微信用户OPENID。"
+      },
+      {
+        "field": "campusId",
+        "label": "申请服务校区 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin",
+        "description": "关联 campuses 表；旧申请为空时由平台在审批时确认。"
       },
       {
         "field": "storeName",
@@ -409,6 +466,12 @@
         "label": "来源申请ID",
         "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
         "description": "创建该店铺的商家入驻申请ID。"
+      },
+      {
+        "field": "campusId",
+        "label": "店铺服务校区 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin",
+        "description": "关联 campuses 表；空表示未归类，仍可搜店和分享。由平台审核或补填。"
       },
       {
         "field": "name",
@@ -910,7 +973,7 @@
     "_id": "system_collection_schemas",
     "collection": "system_collection_schemas",
     "name": "system_collection_schemas",
-    "description": "15 张 MySQL 业务表的字段中文说明。",
+    "description": "16 张 MySQL 业务表的字段中文说明。",
     "version": "cloudrun-v1",
     "fields": [
       {
@@ -923,7 +986,7 @@
         "field": "collection",
         "label": "业务表名",
         "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
-        "description": "保留原集合字段名，实际为 15 张 MySQL 业务表之一，全表唯一。"
+        "description": "保留原集合字段名，实际为 16 张 MySQL 业务表之一，全表唯一。"
       },
       {
         "field": "name",

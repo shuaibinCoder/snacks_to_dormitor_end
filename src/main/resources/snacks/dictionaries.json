@@ -777,6 +777,16 @@
         "code": "SAVE_NOTIFICATION_TEMPLATE",
         "label": "配置订阅消息模板",
         "description": "管理员配置统一微信订阅消息模板。"
+      },
+      {
+        "code": "SAVE_CAMPUS",
+        "label": "保存校区",
+        "description": "管理员创建或更新服务校区及公开中心点。"
+      },
+      {
+        "code": "SET_STORE_CAMPUS",
+        "label": "调整店铺服务校区",
+        "description": "管理员为店铺补填或更正服务校区。"
       }
     ],
     "version": "2026-10-26-v4"
@@ -821,6 +831,11 @@
         "code": "NOTIFICATION_TEMPLATE",
         "label": "通知模板",
         "description": "操作对象是站内或微信订阅消息模板。"
+      },
+      {
+        "code": "CAMPUS",
+        "label": "服务校区",
+        "description": "平台维护的服务校区目录项。"
       }
     ],
     "version": "2026-10-26-v4"

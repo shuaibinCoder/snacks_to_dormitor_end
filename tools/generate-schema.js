@@ -12,9 +12,10 @@ const orderDeadlineIndex = 'INDEX idx_orders_accept_deadline(status,acceptDeadli
 const specs = {
   users: ['openid:k roles:j status:s', ['UNIQUE(openid)']],
   platform_users: ['openid:k role:s displayName:s phone:s status:s createdBy:k', ['UNIQUE(openid)']],
-  merchant_applications: ['applicantOpenid:k storeName:s ownerName:s phone:s wechatContact:s businessHours:s businessCategories:j serviceDescription:t notice:t minimumOrder:n deliveryFee:n deliveryMinutes:n status:s publicMessage:t internalNote:t feeAmount:n paymentInstruction:t assignedOperatorOpenid:k contactLogs:j storeId:k approvedBy:k rejectedBy:k submittedAt:n contactedAt:n paidAt:n approvedAt:n rejectedAt:n', ['INDEX(applicantOpenid,createdAt)', 'INDEX(status,updatedAt)']],
+  campuses: ['schoolName:s campusName:s latitude:c longitude:c', ['UNIQUE uk_campuses_school_name(schoolName,campusName)']],
+  merchant_applications: ['applicantOpenid:k campusId:r storeName:s ownerName:s phone:s wechatContact:s businessHours:s businessCategories:j serviceDescription:t notice:t minimumOrder:n deliveryFee:n deliveryMinutes:n status:s publicMessage:t internalNote:t feeAmount:n paymentInstruction:t assignedOperatorOpenid:k contactLogs:j storeId:k approvedBy:k rejectedBy:k submittedAt:n contactedAt:n paidAt:n approvedAt:n rejectedAt:n', ['INDEX(applicantOpenid,createdAt)', 'INDEX(status,updatedAt)']],
   merchant_payments: ['applicationId:k applicantOpenid:k amount:n paymentMethod:s paymentTime:n voucherFileId:t status:s confirmedBy:k note:t', ['INDEX(applicationId,createdAt)']],
-  stores: ['ownerOpenid:k applicationId:k name:s logoEmoji:s notice:t ownerName:s phone:s businessHours:s deliveryMinutes:n minimumOrder:n deliveryFee:n rating:d monthlySales:n approvalStatus:s platformStatus:s businessStatus:s approvedAt:n approvedBy:k', ['UNIQUE(ownerOpenid)', 'INDEX(approvalStatus,platformStatus,monthlySales)']],
+  stores: ['ownerOpenid:k applicationId:k campusId:r name:s logoEmoji:s notice:t ownerName:s phone:s businessHours:s deliveryMinutes:n minimumOrder:n deliveryFee:n rating:d monthlySales:n approvalStatus:s platformStatus:s businessStatus:s approvedAt:n approvedBy:k', ['UNIQUE(ownerOpenid)', 'INDEX(approvalStatus,platformStatus,monthlySales)', 'INDEX idx_stores_campus_public(campusId,approvalStatus,platformStatus,monthlySales)']],
   products: ['storeId:k name:s category:s price:n stock:n sold:n emoji:s image:t status:s version:n', ['INDEX(storeId,createdAt)']],
   orders: ['orderNo:k buyerOpenid:k sellerOpenid:k storeId:k storeName:s storeLogoEmoji:s items:j goodsAmount:n deliveryFee:n totalAmount:n contactName:s phone:s location:t deliveryMethod:s note:t buyerNotificationGrantId:k buyerNotificationAuthorized:b status:s acceptDeadlineAt:n statusHistory:j requestId:k requestHash:k', ['UNIQUE(orderNo)', 'UNIQUE(buyerOpenid,requestId)', 'INDEX(buyerOpenid,createdAt)', 'INDEX(sellerOpenid,createdAt)', 'INDEX(storeId,status,createdAt)', orderDeadlineIndex]],
   audit_logs: ['operatorOpenid:k operatorRole:s action:s targetType:s targetId:k before:j after:j reason:t', ['INDEX(createdAt)']],
@@ -29,6 +30,7 @@ const specs = {
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
   platform_users: '平台运营、管理员和超级管理员授权。',
+  campuses: '平台维护的公共校区目录，仅包含校区中心点，不保存学生或商家位置。',
   merchant_applications: '商家入驻资料、联系过程、付款和审核状态。',
   merchant_payments: '商家入驻线下收款登记，不是在线支付流水。',
   stores: '审核通过的店铺资料、归属和经营状态。',
@@ -36,16 +38,22 @@ const tableComments = {
   orders: '零食订单、商品快照、状态历史和下单幂等信息。',
   audit_logs: '平台管理操作的不可变审计快照。',
   system_dictionaries: '状态和角色等固定编码的中文字典。',
-  system_collection_schemas: '15 张 MySQL 业务表的字段中文说明。',
+  system_collection_schemas: '16 张 MySQL 业务表的字段中文说明。',
   notifications: '用户站内消息及微信投递业务上下文。',
   notification_deliveries: '站内和微信通道的投递状态与错误诊断。',
   notification_preferences: '用户、模板和订阅身份组合的授权汇总。',
   notification_grants: '微信一次性订阅授权的绑定、领取和消费状态。',
   notification_templates: '统一订阅消息模板及买家通知策略。'
 }
-const types = { s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
+const types = { c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
+  'campuses.schoolName': { label: '学校名称', description: '平台确认的学校全称；与校区名称共同唯一。' },
+  'campuses.campusName': { label: '校区名称', description: '同一学校内的校区名称，如本部或东校区。' },
+  'campuses.latitude': { label: '校区中心点纬度', description: '公开校区中心点的 GCJ-02 纬度；空表示不参与附近推荐。' },
+  'campuses.longitude': { label: '校区中心点经度', description: '公开校区中心点的 GCJ-02 经度；空表示不参与附近推荐。' },
+  'merchant_applications.campusId': { label: '申请服务校区 ID', description: '关联 campuses 表；旧申请为空时由平台在审批时确认。' },
+  'stores.campusId': { label: '店铺服务校区 ID', description: '关联 campuses 表；空表示未归类，仍可搜店和分享。由平台审核或补填。' },
   'products.version': { label: '商品版本号', description: '乐观锁版本；资料、库存和销量更新均递增，保存时必须提交加载版本。' },
   'orders.acceptDeadlineAt': { label: '接单截止时间', description: '接单截止的 Unix 毫秒值；0 表示未设置时限，不参与超时关单。' },
   'orders.requestId': { label: '下单幂等键', description: '客户端结算请求键，与 buyerOpenid 共同唯一；相同内容重复请求返回原订单。' },
@@ -65,7 +73,7 @@ const extraFields = {
   'system_dictionaries.description': { label: '字典说明', description: '字典编码的业务用途和适用范围。' },
   'system_dictionaries.items': { label: '字典项', description: '字典项 JSON 数组，每项包含 code、label 和 description。' },
   'system_dictionaries.version': { label: '资源版本', description: '开发期字典资源版本，由初始化服务维护。' },
-  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 15 张 MySQL 业务表之一，全表唯一。' },
+  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 16 张 MySQL 业务表之一，全表唯一。' },
   'system_collection_schemas.name': { label: '业务表名称', description: '业务表用途的中文展示名称。' },
   'system_collection_schemas.description': { label: '业务表说明', description: '业务表的数据内容和使用边界。' },
   'system_collection_schemas.fields': { label: '字段说明', description: '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。' },
@@ -108,9 +116,9 @@ function indexSql(index, i) {
   return `${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`${name}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`
 }
 const notes = [
-  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含 V1.1 接单超时结构）。',
+  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时及服务校区结构）。',
   '-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。',
-  '-- 已执行旧版 V1 的存量库不要重跑建表；参见 sql/upgrade/V2__order_accept_deadline.sql。',
+  '-- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。',
   '-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。'
 ].join('\n')
 const sql = notes + '\n\n' + entries.map(t => {
@@ -120,6 +128,13 @@ const sql = notes + '\n\n' + entries.map(t => {
 }).join('\n\n') + '\n'
 
 const dictionaries = dictionaryDocuments().map(({ updatedAt, ...d }) => d)
+dictionaries.find(d => d.type === 'AUDIT_ACTION').items.push(
+  { code: 'SAVE_CAMPUS', label: '保存校区', description: '管理员创建或更新服务校区及公开中心点。' },
+  { code: 'SET_STORE_CAMPUS', label: '调整店铺服务校区', description: '管理员为店铺补填或更正服务校区。' }
+)
+dictionaries.find(d => d.type === 'AUDIT_TARGET_TYPE').items.push(
+  { code: 'CAMPUS', label: '服务校区', description: '平台维护的服务校区目录项。' }
+)
 const sending = { code: 'SENDING', label: '发送中', description: '已原子领取授权，等待外部发送结果；不自动重新领取。' }
 const unknown = { code: 'UNKNOWN', label: '结果未知', description: '外部发送结果不确定，保留诊断且不自动重发。' }
 dictionaries.find(d => d.type === 'NOTIFICATION_DELIVERY_STATUS').items.push(sending, unknown)
@@ -134,7 +149,7 @@ dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授�
 const schemas = entries.map(t => ({
   _id: t.name,
   collection: t.name,
-  name: (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
+  name: t.name === 'campuses' ? '服务校区' : (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
   description: tableComments[t.name],
   version: 'cloudrun-v1',
   fields: Object.entries(t.columns).map(([field, type]) => fieldMeta(t.name, field, type))
@@ -147,4 +162,4 @@ function write(file, content) {
 if (!process.argv.includes('--resources-only')) write('src/main/resources/db/migration/V1__snacks_business.sql', sql)
 write('src/main/resources/snacks/dictionaries.json', JSON.stringify(dictionaries, null, 2) + '\n')
 write('src/main/resources/snacks/schemas.json', JSON.stringify(schemas, null, 2) + '\n')
-console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 15 张业务表及字典资源；原云函数未修改。')
+console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 16 张业务表及字典资源；原云函数未修改。')

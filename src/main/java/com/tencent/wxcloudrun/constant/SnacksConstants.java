@@ -767,6 +767,10 @@ public final class SnacksConstants {
     SUSPEND_STORE("SUSPEND_STORE"),
     /** 平台恢复店铺。 */
     RESUME_STORE("RESUME_STORE"),
+    /** 保存平台校区资料。 */
+    SAVE_CAMPUS("SAVE_CAMPUS"),
+    /** 审核并设置店铺的服务校区。 */
+    SET_STORE_CAMPUS("SET_STORE_CAMPUS"),
     /** 新增或修改平台成员。 */
     SAVE_PLATFORM_USER("SAVE_PLATFORM_USER"),
     /** 主动同步中文字典和字段说明。 */
@@ -801,7 +805,9 @@ public final class SnacksConstants {
     /** 系统字典和字段说明。 */
     SYSTEM_DICTIONARY("SYSTEM_DICTIONARY"),
     /** 通知模板。 */
-    NOTIFICATION_TEMPLATE("NOTIFICATION_TEMPLATE");
+    NOTIFICATION_TEMPLATE("NOTIFICATION_TEMPLATE"),
+    /** 校区目录项。 */
+    CAMPUS("CAMPUS");
 
     private final String code;
 
@@ -916,7 +922,7 @@ public final class SnacksConstants {
     }
   }
 
-  /** HTTP 协议支持的 45 个 action；code 必须与小程序调用保持一致。 */
+  /** HTTP 协议支持的 48 个 action；code 必须与小程序调用保持一致。 */
   public enum Action implements Coded {
     /** 初始化固定系统数据。 */
     INIT_COLLECTIONS("initCollections"),
@@ -946,6 +952,12 @@ public final class SnacksConstants {
     REJECT_MERCHANT_APPLICATION("rejectMerchantApplication"),
     /** 查询公开店铺列表。 */
     LIST_STORES("listStores"),
+    /** 列出服务校区。 */
+    LIST_CAMPUSES("listCampuses"),
+    /** 管理员保存服务校区。 */
+    SAVE_CAMPUS("saveCampus"),
+    /** 管理员补填或更正店铺校区。 */
+    SET_STORE_CAMPUS("setStoreCampus"),
     /** 查询公开店铺详情。 */
     GET_STORE("getStore"),
     /** 查询本人店铺。 */

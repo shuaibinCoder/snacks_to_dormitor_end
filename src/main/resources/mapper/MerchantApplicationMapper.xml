@@ -18,9 +18,10 @@
     <result property="rejectedBy" column="rejectedBy"/><result property="submittedAt" column="submittedAt"/>
     <result property="contactedAt" column="contactedAt"/><result property="paidAt" column="paidAt"/>
     <result property="approvedAt" column="approvedAt"/><result property="rejectedAt" column="rejectedAt"/>
+    <result property="campusId" column="campusId"/>
     <result property="createdAt" column="createdAt"/><result property="updatedAt" column="updatedAt"/>
   </resultMap>
-  <sql id="columns">`_id`, `applicantOpenid`, `storeName`, `ownerName`, `phone`, `wechatContact`, `businessHours`, `businessCategories`, `serviceDescription`, `notice`, `minimumOrder`, `deliveryFee`, `deliveryMinutes`, `status`, `publicMessage`, `internalNote`, `feeAmount`, `paymentInstruction`, `assignedOperatorOpenid`, `contactLogs`, `storeId`, `approvedBy`, `rejectedBy`, `submittedAt`, `contactedAt`, `paidAt`, `approvedAt`, `rejectedAt`, `createdAt`, `updatedAt`</sql>
+  <sql id="columns">`_id`, `applicantOpenid`, `campusId`, `storeName`, `ownerName`, `phone`, `wechatContact`, `businessHours`, `businessCategories`, `serviceDescription`, `notice`, `minimumOrder`, `deliveryFee`, `deliveryMinutes`, `status`, `publicMessage`, `internalNote`, `feeAmount`, `paymentInstruction`, `assignedOperatorOpenid`, `contactLogs`, `storeId`, `approvedBy`, `rejectedBy`, `submittedAt`, `contactedAt`, `paidAt`, `approvedAt`, `rejectedAt`, `createdAt`, `updatedAt`</sql>
   <select id="selectById" resultMap="applicationMap">
     SELECT <include refid="columns"/> FROM `merchant_applications` WHERE `_id`=#{id}<if test="lock"> FOR UPDATE</if>
   </select>
@@ -35,14 +36,14 @@
   </select>
   <insert id="insert" parameterType="com.tencent.wxcloudrun.model.MerchantApplication">
     INSERT INTO `merchant_applications` (<include refid="columns"/>) VALUES
-    (#{id},#{applicantOpenid},#{storeName},#{ownerName},#{phone},#{wechatContact},#{businessHours},
+    (#{id},#{applicantOpenid},#{campusId,jdbcType=VARCHAR},#{storeName},#{ownerName},#{phone},#{wechatContact},#{businessHours},
      #{businessCategories,typeHandler=com.tencent.wxcloudrun.dao.StringListTypeHandler},#{serviceDescription},#{notice},
      #{minimumOrder},#{deliveryFee},#{deliveryMinutes},#{status},#{publicMessage},#{internalNote},#{feeAmount},#{paymentInstruction},
      #{assignedOperatorOpenid},#{contactLogs,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{storeId},#{approvedBy},
      #{rejectedBy},#{submittedAt},#{contactedAt},#{paidAt},#{approvedAt},#{rejectedAt},#{createdAt},#{updatedAt})
   </insert>
   <update id="updateSubmission" parameterType="com.tencent.wxcloudrun.model.MerchantApplication">
-    UPDATE `merchant_applications` SET `storeName`=#{storeName}, `ownerName`=#{ownerName}, `phone`=#{phone},
+    UPDATE `merchant_applications` SET `campusId`=#{campusId}, `storeName`=#{storeName}, `ownerName`=#{ownerName}, `phone`=#{phone},
       `wechatContact`=#{wechatContact}, `businessHours`=#{businessHours},
       `businessCategories`=#{businessCategories,typeHandler=com.tencent.wxcloudrun.dao.StringListTypeHandler},
       `serviceDescription`=#{serviceDescription}, `notice`=#{notice}, `minimumOrder`=#{minimumOrder}, `deliveryFee`=#{deliveryFee},
@@ -50,7 +51,7 @@
     WHERE `_id`=#{id} AND `applicantOpenid`=#{applicantOpenid}
   </update>
   <update id="updateProgress">
-    UPDATE `merchant_applications` SET `status`=#{application.status}, `publicMessage`=#{application.publicMessage},
+    UPDATE `merchant_applications` SET `campusId`=#{application.campusId,jdbcType=VARCHAR}, `status`=#{application.status}, `publicMessage`=#{application.publicMessage},
       `internalNote`=#{application.internalNote}, `feeAmount`=#{application.feeAmount}, `paymentInstruction`=#{application.paymentInstruction},
       `assignedOperatorOpenid`=#{application.assignedOperatorOpenid},
       `contactLogs`=#{application.contactLogs,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},

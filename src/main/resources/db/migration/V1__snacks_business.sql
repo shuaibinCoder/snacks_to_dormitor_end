@@ -1,6 +1,6 @@
--- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含 V1.1 接单超时结构）。
+-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时及服务校区结构）。
 -- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。
--- 已执行旧版 V1 的存量库不要重跑建表；参见 sql/upgrade/V2__order_accept_deadline.sql。
+-- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。
 -- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。
 
 CREATE TABLE `users` (
@@ -26,9 +26,21 @@ CREATE TABLE `platform_users` (
   UNIQUE KEY `idx_0` (`openid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台运营、管理员和超级管理员授权。';
 
+CREATE TABLE `campuses` (
+  `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
+  `schoolName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '平台确认的学校全称；与校区名称共同唯一。',
+  `campusName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '同一学校内的校区名称，如本部或东校区。',
+  `latitude` DECIMAL(9,6) COMMENT '公开校区中心点的 GCJ-02 纬度；空表示不参与附近推荐。',
+  `longitude` DECIMAL(9,6) COMMENT '公开校区中心点的 GCJ-02 经度；空表示不参与附近推荐。',
+  `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
+  `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
+  UNIQUE KEY `uk_campuses_school_name` (`schoolName`, `campusName`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台维护的公共校区目录，仅包含校区中心点，不保存学生或商家位置。';
+
 CREATE TABLE `merchant_applications` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
   `applicantOpenid` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '提交商家申请的微信用户OPENID。',
+  `campusId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '关联 campuses 表；旧申请为空时由平台在审批时确认。',
   `storeName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '审核通过后使用的店铺名称。',
   `ownerName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '申请人填写的真实经营者姓名。',
   `phone` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '平台电话联系申请人使用。',
@@ -81,6 +93,7 @@ CREATE TABLE `stores` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
   `ownerOpenid` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '店铺所属微信用户OPENID。',
   `applicationId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '创建该店铺的商家入驻申请ID。',
+  `campusId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '关联 campuses 表；空表示未归类，仍可搜店和分享。由平台审核或补填。',
   `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '学生搜索和店铺页面展示的名称。',
   `logoEmoji` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'MVP使用的店铺Emoji图标。',
   `notice` TEXT COMMENT '学生进入店铺时展示的公告。',
@@ -100,7 +113,8 @@ CREATE TABLE `stores` (
   `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   UNIQUE KEY `idx_0` (`ownerOpenid`),
-  KEY `idx_1` (`approvalStatus`, `platformStatus`, `monthlySales`)
+  KEY `idx_1` (`approvalStatus`, `platformStatus`, `monthlySales`),
+  KEY `idx_stores_campus_public` (`campusId`, `approvalStatus`, `platformStatus`, `monthlySales`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='审核通过的店铺资料、归属和经营状态。';
 
 CREATE TABLE `products` (
@@ -183,7 +197,7 @@ CREATE TABLE `system_dictionaries` (
 
 CREATE TABLE `system_collection_schemas` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
-  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 15 张 MySQL 业务表之一，全表唯一。',
+  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 16 张 MySQL 业务表之一，全表唯一。',
   `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '业务表用途的中文展示名称。',
   `description` TEXT COMMENT '业务表的数据内容和使用边界。',
   `fields` JSON COMMENT '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。',
@@ -191,7 +205,7 @@ CREATE TABLE `system_collection_schemas` (
   `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   UNIQUE KEY `idx_0` (`collection`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='15 张 MySQL 业务表的字段中文说明。';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='16 张 MySQL 业务表的字段中文说明。';
 
 CREATE TABLE `notifications` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,

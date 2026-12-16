@@ -35,7 +35,7 @@ import static org.mockito.Mockito.*;
 class PersistenceMappingTest {
   private static final String[] MAPPERS = {"User", "PlatformUser", "MerchantApplication", "MerchantPayment",
       "Store", "Product", "Order", "AuditLog", "SystemDictionary", "SystemCollectionSchema", "Notification",
-      "NotificationDelivery", "NotificationPreference", "NotificationGrant", "NotificationTemplate"};
+      "NotificationDelivery", "NotificationPreference", "NotificationGrant", "NotificationTemplate", "Campus"};
 
   /** 默认配置不装配 Flyway，也不触发 Spring SQL 脚本的数据源访问。 */
   @Test
@@ -111,7 +111,7 @@ class PersistenceMappingTest {
           : new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
       assertFalse(content.contains("${"), "XML 不允许拼接客户端 SQL 片段");
     }
-    assertEquals(15, MAPPERS.length);
+    assertEquals(16, MAPPERS.length);
   }
 
   @Test
@@ -247,7 +247,7 @@ class PersistenceMappingTest {
         checked++;
       }
     }
-    assertEquals(15, checked, "必须核对全部业务表");
+    assertEquals(16, checked, "必须核对全部业务表");
     assertTrue(differences.isEmpty(), String.join("\n", differences));
   }
 
@@ -256,8 +256,8 @@ class PersistenceMappingTest {
     String sql = new String(java.nio.file.Files.readAllBytes(
         new File("src/main/resources/db/migration/V1__snacks_business.sql").toPath()),
         java.nio.charset.StandardCharsets.UTF_8);
-    assertEquals(15, sql.split("CREATE TABLE", -1).length - 1);
-    assertEquals(15, sql.split("COMMENT='", -1).length - 1, "每张表都必须有用途注释");
+    assertEquals(16, sql.split("CREATE TABLE", -1).length - 1);
+    assertEquals(16, sql.split("COMMENT='", -1).length - 1, "每张表都必须有用途注释");
     assertFalse(sql.contains("仅由云托管业务服务按字段白名单读写"), "字段注释不能停留在通用兜底文本");
     for (String line : sql.split("\\R")) {
       String trimmed = line.trim();
@@ -293,5 +293,17 @@ class PersistenceMappingTest {
         .filter(line -> !line.isEmpty() && !line.startsWith("--")).collect(Collectors.joining("\n"));
     assertEquals("ALTER TABLE `orders`\nADD COLUMN " + column + " AFTER `status`,\nADD " + index + ";", upgradeSql,
         "V2 只给订单表补齐与 V1 相同的字段和索引");
+  }
+  @Test
+  void campusUpgradeMatchesFreshDatabaseAndLeavesExistingAssignmentsEmpty() throws Exception {
+    String fresh = Files.readString(Path.of("src/main/resources/db/migration/V1__snacks_business.sql"));
+    String upgrade = Files.readString(Path.of("sql/upgrade/V3__store_campuses.sql"));
+    String table = fresh.substring(fresh.indexOf("CREATE TABLE `campuses`"), fresh.indexOf("CREATE TABLE `merchant_applications`")).trim();
+    assertTrue(upgrade.contains(table));
+    for (String line : fresh.lines().filter(line -> line.contains("`campusId` VARCHAR") || line.contains("KEY `idx_stores_campus_public`")).collect(Collectors.toList())) {
+      String definition = line.trim().replaceFirst(",$", "");
+      assertTrue(upgrade.contains(definition), definition);
+      assertFalse(definition.contains("NOT NULL"));
+    }
   }
 }

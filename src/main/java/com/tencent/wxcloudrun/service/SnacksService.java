@@ -13,9 +13,9 @@ public class SnacksService {
   private final IdentityService identity;
   private final Map<String, BiFunction<Data, String, Object>> actions = new LinkedHashMap<>();
 
-  /** 显式注册 45 个 action，避免根据客户端字符串反射调用任意服务方法。 */
+  /** 显式注册 48 个 action，避免根据客户端字符串反射调用任意服务方法。 */
   public SnacksService(IdentityService identity, ApplicationService applications, CatalogService catalog,
-      OrderService orders, PlatformService platform, NotificationService notices) {
+      OrderService orders, PlatformService platform, NotificationService notices, CampusService campuses) {
     this.identity = identity;
     register(Action.INIT_COLLECTIONS, (e, u) -> true);
     register(Action.GET_MY_IDENTITY, (e, u) -> identity.identity(u, identity.ensure(u)));
@@ -29,6 +29,9 @@ public class SnacksService {
         Action.APPROVE_MERCHANT_APPLICATION, Action.REJECT_MERCHANT_APPLICATION)) {
       register(action, (e, u) -> applications.operate(action, e, u));
     }
+    register(Action.LIST_CAMPUSES, (e, u) -> campuses.list(e));
+    register(Action.SAVE_CAMPUS, (e, u) -> campuses.save(e, u));
+    register(Action.SET_STORE_CAMPUS, (e, u) -> campuses.assignStore(e, u));
     register(Action.LIST_STORES, (e, u) -> catalog.stores(e));
     register(Action.GET_STORE, (e, u) -> catalog.store(e.required("storeId", 64)));
     register(Action.GET_MY_STORE, (e, u) -> identity.storeView(identity.owned(u)));

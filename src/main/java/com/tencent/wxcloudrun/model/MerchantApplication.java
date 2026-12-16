@@ -10,6 +10,8 @@ import java.util.List;
 public class MerchantApplication extends BusinessEntity {
   /** 申请人 OpenID，由微信云托管调用链路注入，不能由申请资料指定。 */
   private String applicantOpenid;
+  /** 平台校区目录 ID；存量未补齐时为空。 */
+  private String campusId;
   /** 申请时填写的店铺名称，审核通过后复制到店铺。 */
   private String storeName;
   /** 经营者真实称呼。 */

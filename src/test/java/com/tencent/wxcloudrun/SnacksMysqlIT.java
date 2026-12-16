@@ -67,6 +67,7 @@ class SnacksMysqlIT {
   private String seller;
   private String buyer;
   private String storeId;
+  private String campusId;
   private String productId;
   private Data application;
   private TransactionTemplate tx;
@@ -120,9 +121,11 @@ class SnacksMysqlIT {
       return templates.updateConfig(Entities.update(template));
     });
     platformUser(admin);
+    campusId = object("saveCampus", admin, of("campus", of("schoolName", "测试学校" + id(),
+        "campusName", "东校区", "latitude", "30.123456", "longitude", "120.123456"))).text("_id");
     application = object("submitMerchantApplication", seller, of("application",
         of("storeName", "测试零食铺🍪", "ownerName", "经营者", "phone", "13800000000",
-            "businessCategories", Arrays.asList("零食"))));
+            "campusId", campusId, "businessCategories", Arrays.asList("零食"))));
     call("markApplicationContacted", admin, of("applicationId", application.text("_id")));
     call("setPaymentPending", admin, of("applicationId", application.text("_id"), "feeAmount", 12300));
     call("confirmOfflinePayment", admin, of("applicationId", application.text("_id")));
@@ -133,7 +136,7 @@ class SnacksMysqlIT {
 
   @Test
   void migrationJsonContractsAndAtomicApproval() {
-    assertEquals(15, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
+    assertEquals(16, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
     assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class) >= 1);
     Data identity = object("getMyIdentity", seller, new Data());
     assertTrue(identity.array("roles").contains("MERCHANT_OWNER"));
@@ -152,6 +155,50 @@ class SnacksMysqlIT {
     assertEquals(true, call("initCollections", buyer, new Data()));
     assertNull(users.selectByOpenid("never-created", false));
     call("syncChineseDescriptions", admin, new Data());
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<Data> list(String action, String openid, Data request) {
+    return (List<Data>) call(action, openid, request);
+  }
+
+  @Test
+  void campusDirectoryAndStoreFilterHonorVisibilityAndRoleBoundaries() {
+    String unlisted = object("saveCampus", admin, of("campus", of("schoolName", "新学校" + id(),
+        "campusName", "本部"))).text("_id");
+    assertTrue(list("listCampuses", buyer, of("scope", "directory")).stream().anyMatch(c -> c.text("_id").equals(unlisted)));
+    assertFalse(list("listCampuses", buyer, new Data()).stream().anyMatch(c -> c.text("_id").equals(unlisted)));
+    assertEquals(campusId, object("getMyMerchantApplication", seller, new Data()).text("campusId"));
+    assertEquals(campusId, object("getMyStore", seller, new Data()).text("campusId"));
+    assertEquals(storeId, list("listStores", buyer, of("campusId", campusId)).get(0).text("_id"));
+    assertTrue(list("listStores", buyer, of("campusId", unlisted)).isEmpty());
+    assertThrows(BusinessException.class, () -> call("saveCampus", buyer, of("campus", of("schoolName", "假学校", "campusName", "本部"))));
+    assertThrows(BusinessException.class, () -> call("setStoreCampus", seller, of("storeId", storeId, "campusId", unlisted)));
+    assertThrows(BusinessException.class, () -> call("submitMerchantApplication", buyer, of("application",
+        of("storeName", "测试申请", "ownerName", "同学", "phone", "13800000000", "campusId", "missing"))));
+    assertThrows(BusinessException.class, () -> call("saveCampus", admin, of("campus", of("schoolName", "另一学校",
+        "campusName", "北校区", "latitude", 91, "longitude", 100))));
+    assertTrue((Boolean) call("setStoreCampus", admin, of("storeId", storeId, "campusId", unlisted)));
+    assertEquals(unlisted, stores.selectById(storeId, false).getCampusId());
+    assertTrue(list("listStores", buyer, of("keyword", "测试零食铺")).stream().anyMatch(s -> s.text("_id").equals(storeId)));
+    assertTrue(list("listCampuses", buyer, new Data()).stream().anyMatch(c -> c.text("_id").equals(unlisted)));
+    call("setStorePlatformStatus", admin, of("storeId", storeId, "platformStatus", "SUSPENDED"));
+    assertTrue(list("listStores", buyer, of("campusId", unlisted)).isEmpty());
+    assertFalse(list("listCampuses", buyer, new Data()).stream().anyMatch(c -> c.text("_id").equals(unlisted)));
+  }
+
+  @Test
+  void legacyApplicationMustPickCampusBeforeApproval() {
+    String oldOwner = "legacy_" + id();
+    String oldApp = object("submitMerchantApplication", oldOwner, of("application", of("campusId", campusId,
+        "storeName", "旧库申请", "ownerName", "同学", "phone", "13800000000"))).text("_id");
+    jdbc.update("UPDATE merchant_applications SET campusId=NULL WHERE `_id`=?", oldApp);
+    call("setPaymentPending", admin, of("applicationId", oldApp));
+    call("confirmOfflinePayment", admin, of("applicationId", oldApp));
+    assertThrows(BusinessException.class, () -> call("approveMerchantApplication", admin, of("applicationId", oldApp)));
+    String approved = object("approveMerchantApplication", admin, of("applicationId", oldApp, "campusId", campusId)).text("storeId");
+    assertEquals(campusId, stores.selectById(approved, false).getCampusId());
+    assertEquals(campusId, object("getMyMerchantApplication", oldOwner, new Data()).text("campusId"));
   }
 
   @Test
@@ -287,7 +334,7 @@ class SnacksMysqlIT {
     String otherAdmin = "other_" + id();
     platformUser(otherAdmin);
     String id = object("submitMerchantApplication", applicant, of("application",
-        of("storeName", "并发申请", "ownerName", "同学", "phone", "13800000000"))).text("_id");
+        of("storeName", "并发申请", "ownerName", "同学", "phone", "13800000000", "campusId", campusId))).text("_id");
     call("setPaymentPending", admin, of("applicationId", id));
     call("confirmOfflinePayment", admin, of("applicationId", id));
     List<Object> results = race(() -> call("approveMerchantApplication", admin, of("applicationId", id)),
