@@ -20,10 +20,14 @@ import javax.sql.DataSource;
 import javax.xml.parsers.*;
 import java.io.File;
 import java.lang.reflect.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -144,7 +148,7 @@ class PersistenceMappingTest {
   /** 显式启用才读取本地凭据；只查询元数据，绝不启动应用、迁移或写入业务库。 */
   @Test
   @EnabledIfSystemProperty(named = "tests.local-schema-check", matches = "true")
-  void localDatabaseMatchesMigrationBeforeBaseline() throws Exception {
+  void localDatabaseMatchesCurrentV1Schema() throws Exception {
     PropertySource<?> local = new YamlPropertySourceLoader()
         .load("local", new FileSystemResource("application-local.yml")).get(0);
     String migration = java.nio.file.Files.readString(
@@ -264,5 +268,30 @@ class PersistenceMappingTest {
         assertTrue(trimmed.contains(" COMMENT '"), trimmed);
       }
     }
+  }
+
+  @Test
+  void newDatabaseAndManualUpgradeDefineTheSameOrderDeadline() throws Exception {
+    Path migrationDir = Path.of("src/main/resources/db/migration");
+    String initScript = "V1__snacks_business.sql";
+    try (Stream<Path> files = Files.list(migrationDir)) {
+      assertEquals(List.of(initScript), files.map(path -> path.getFileName().toString())
+          .filter(name -> name.endsWith(".sql")).collect(Collectors.toList()));
+    }
+    String sql = Files.readString(migrationDir.resolve(initScript));
+    Matcher orders = Pattern.compile("(?ms)^CREATE TABLE `orders` \\(\\R(.*?)^\\) ENGINE=").matcher(sql);
+    assertTrue(orders.find(), "订单表必须由 V1 建立");
+    String column = "`acceptDeadlineAt` BIGINT NOT NULL DEFAULT 0 COMMENT "
+        + "'接单截止的 Unix 毫秒值；0 表示未设置时限，不参与超时关单。'";
+    String index = "KEY `idx_orders_accept_deadline` (`status`, `acceptDeadlineAt`)";
+    assertTrue(orders.group(1).contains(column));
+    assertTrue(orders.group(1).contains(index));
+    assertFalse(Pattern.compile("(?im)^\\h*ALTER\\h+TABLE\\b").matcher(sql).find(), "V1 不执行存量升级语句");
+
+    String upgrade = Files.readString(Path.of("sql/upgrade/V2__order_accept_deadline.sql"));
+    String upgradeSql = upgrade.lines().map(String::trim)
+        .filter(line -> !line.isEmpty() && !line.startsWith("--")).collect(Collectors.joining("\n"));
+    assertEquals("ALTER TABLE `orders`\nADD COLUMN " + column + " AFTER `status`,\nADD " + index + ";", upgradeSql,
+        "V2 只给订单表补齐与 V1 相同的字段和索引");
   }
 }

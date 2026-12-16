@@ -8,6 +8,7 @@ const { dictionaryDocuments } = require(path.resolve(source, 'cloudfunctions/sna
 const { COLLECTION_SCHEMAS } = require(path.resolve(source, 'cloudfunctions/snacksApi/schemas'))
 
 // 类型：s 短文本，k 区分大小写的标识，t 长文本，n 整数，b 布尔，j JSON，d 评分。
+const orderDeadlineIndex = 'INDEX idx_orders_accept_deadline(status,acceptDeadlineAt)'
 const specs = {
   users: ['openid:k roles:j status:s', ['UNIQUE(openid)']],
   platform_users: ['openid:k role:s displayName:s phone:s status:s createdBy:k', ['UNIQUE(openid)']],
@@ -15,7 +16,7 @@ const specs = {
   merchant_payments: ['applicationId:k applicantOpenid:k amount:n paymentMethod:s paymentTime:n voucherFileId:t status:s confirmedBy:k note:t', ['INDEX(applicationId,createdAt)']],
   stores: ['ownerOpenid:k applicationId:k name:s logoEmoji:s notice:t ownerName:s phone:s businessHours:s deliveryMinutes:n minimumOrder:n deliveryFee:n rating:d monthlySales:n approvalStatus:s platformStatus:s businessStatus:s approvedAt:n approvedBy:k', ['UNIQUE(ownerOpenid)', 'INDEX(approvalStatus,platformStatus,monthlySales)']],
   products: ['storeId:k name:s category:s price:n stock:n sold:n emoji:s image:t status:s version:n', ['INDEX(storeId,createdAt)']],
-  orders: ['orderNo:k buyerOpenid:k sellerOpenid:k storeId:k storeName:s storeLogoEmoji:s items:j goodsAmount:n deliveryFee:n totalAmount:n contactName:s phone:s location:t deliveryMethod:s note:t buyerNotificationGrantId:k buyerNotificationAuthorized:b status:s statusHistory:j requestId:k requestHash:k', ['UNIQUE(orderNo)', 'UNIQUE(buyerOpenid,requestId)', 'INDEX(buyerOpenid,createdAt)', 'INDEX(sellerOpenid,createdAt)', 'INDEX(storeId,status,createdAt)']],
+  orders: ['orderNo:k buyerOpenid:k sellerOpenid:k storeId:k storeName:s storeLogoEmoji:s items:j goodsAmount:n deliveryFee:n totalAmount:n contactName:s phone:s location:t deliveryMethod:s note:t buyerNotificationGrantId:k buyerNotificationAuthorized:b status:s acceptDeadlineAt:n statusHistory:j requestId:k requestHash:k', ['UNIQUE(orderNo)', 'UNIQUE(buyerOpenid,requestId)', 'INDEX(buyerOpenid,createdAt)', 'INDEX(sellerOpenid,createdAt)', 'INDEX(storeId,status,createdAt)', orderDeadlineIndex]],
   audit_logs: ['operatorOpenid:k operatorRole:s action:s targetType:s targetId:k before:j after:j reason:t', ['INDEX(createdAt)']],
   system_dictionaries: ['type:k name:s description:t items:j version:s', ['UNIQUE(type)']],
   system_collection_schemas: ['collection:k name:s description:t fields:j version:s', ['UNIQUE(collection)']],
@@ -46,6 +47,7 @@ const types = { s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
   'products.version': { label: '商品版本号', description: '乐观锁版本；资料、库存和销量更新均递增，保存时必须提交加载版本。' },
+  'orders.acceptDeadlineAt': { label: '接单截止时间', description: '接单截止的 Unix 毫秒值；0 表示未设置时限，不参与超时关单。' },
   'orders.requestId': { label: '下单幂等键', description: '客户端结算请求键，与 buyerOpenid 共同唯一；相同内容重复请求返回原订单。' },
   'orders.requestHash': { label: '下单请求摘要', description: '服务端计算的 SHA-256，用于检测幂等键复用冲突，不返回客户端。' },
   'notification_grants.status': { label: '凭证状态编码', enumType: 'GRANT_STATUS', description: 'AVAILABLE、SENDING、CONSUMED、FAILED 或 UNKNOWN；只允许按状态机推进。' },
@@ -96,15 +98,24 @@ function fieldMeta(table, field, type) {
 function comment(value) {
   return String(value).replace(/[\\\u0000\r\n]/g, ' ').replace(/'/g, "''").slice(0, 1000)
 }
-const sql = '-- 首次初始化脚本；已应用 V1 的测试库须重建空库，不要重复执行本文件。\n' + entries.map(t => {
-  const cols = Object.entries(t.columns).map(([field, type]) => {
-    const meta = fieldMeta(t.name, field, type)
-    return `  \`${field}\` ${types[type]} COMMENT '${comment(meta.description)}'${field === '_id' ? ' PRIMARY KEY' : ''}`
-  })
-  t.indexes.forEach((index, i) => {
-    const [kind, fields] = index.slice(0, -1).split('(')
-    cols.push(`  ${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`idx_${i}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`)
-  })
+function columnSql(table, field, type) {
+  const meta = fieldMeta(table, field, type)
+  return `\`${field}\` ${types[type]} COMMENT '${comment(meta.description)}'${field === '_id' ? ' PRIMARY KEY' : ''}`
+}
+function indexSql(index, i) {
+  const [definition, fields] = index.slice(0, -1).split('(')
+  const [kind, name = `idx_${i}`] = definition.split(' ')
+  return `${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`${name}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`
+}
+const notes = [
+  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含 V1.1 接单超时结构）。',
+  '-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。',
+  '-- 已执行旧版 V1 的存量库不要重跑建表；参见 sql/upgrade/V2__order_accept_deadline.sql。',
+  '-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。'
+].join('\n')
+const sql = notes + '\n\n' + entries.map(t => {
+  const cols = Object.entries(t.columns).map(([field, type]) => `  ${columnSql(t.name, field, type)}`)
+  cols.push(...t.indexes.map((index, i) => `  ${indexSql(index, i)}`))
   return `CREATE TABLE \`${t.name}\` (\n${cols.join(',\n')}\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='${comment(tableComments[t.name])}';`
 }).join('\n\n') + '\n'
 
@@ -112,6 +123,9 @@ const dictionaries = dictionaryDocuments().map(({ updatedAt, ...d }) => d)
 const sending = { code: 'SENDING', label: '发送中', description: '已原子领取授权，等待外部发送结果；不自动重新领取。' }
 const unknown = { code: 'UNKNOWN', label: '结果未知', description: '外部发送结果不确定，保留诊断且不自动重发。' }
 dictionaries.find(d => d.type === 'NOTIFICATION_DELIVERY_STATUS').items.push(sending, unknown)
+const notificationTypes = dictionaries.find(d => d.type === 'NOTIFICATION_TYPE').items
+notificationTypes.splice(notificationTypes.findIndex(item => item.code === 'ORDER_REJECTED') + 1, 0,
+  { code: 'ORDER_TIMEOUT_CLOSED', label: '订单超时关闭', description: '超过接单时限后关闭订单，同时通知买家和店主。' })
 dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授权凭证状态', description: '云托管单次授权领取和消费状态。', version: 'cloudrun-v1', items: [
   { code: 'AVAILABLE', label: '可用', description: '授权可领取；绑定后仅允许用于本单。' }, sending,
   { code: 'CONSUMED', label: '已使用', description: '微信发送成功，授权已消费。' },

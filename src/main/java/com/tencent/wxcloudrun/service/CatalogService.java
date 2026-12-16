@@ -53,13 +53,13 @@ public class CatalogService {
   }
 
   /** 营业开关只影响 businessStatus，不绕过审核和平台停权。 */
-  public boolean open(Data e, String openid) {
+  public Data open(Data e, String openid) {
     Data input = e.object("store");
-    String id = input.text("id", input.text("_id"));
+    String id = e.text("storeId", input.text("id", input.text("_id")));
     Store store = identity.owned(openid, id, true);
-    boolean open = input.flag("open");
+    boolean open = e.containsKey("isOpen") ? e.flag("isOpen") : input.flag("open");
     require(stores.updateBusinessStatus(store.getId(), open ? StoreBusinessStatus.OPEN.code() : StoreBusinessStatus.CLOSED.code(), now()) == 1, "营业状态保存失败");
-    return true;
+    return view.data(stores.selectById(store.getId(), false));
   }
 
   /** 返回店铺商品；商家管理视图包含下架商品。 */
@@ -118,10 +118,18 @@ public class CatalogService {
   public Data stats(String openid) {
     Store store = identity.owned(openid);
     require(store != null, "你还没有店铺");
-    long since = now() - ONE_DAY_MILLIS;
+    long since = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))
+        .atStartOfDay(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
+    long pending = orders.countByStoreAndStatus(store.getId(), OrderStatus.CREATED.code());
+    long delivering = orders.countByStoreAndStatus(store.getId(), OrderStatus.ACCEPTED.code())
+        + orders.countByStoreAndStatus(store.getId(), OrderStatus.DELIVERING.code())
+        + orders.countByStoreAndStatus(store.getId(), OrderStatus.DELIVERED.code());
     return of("todayOrders", orders.countByStoreSince(store.getId(), since),
         "todayAmount", orders.sumCompletedSince(store.getId(), since),
-        "pendingOrders", orders.countByStoreAndStatus(store.getId(), OrderStatus.CREATED.code()),
+        "pending", pending, "pendingOrders", pending, "delivering", delivering,
+        "pendingOrderIds", orders.selectRecentPendingIds(store.getId(), 30),
+        "oldestPendingCreatedAt", orders.oldestPendingCreatedAt(store.getId()), "serverTime", now(),
+        "isOpen", StoreBusinessStatus.OPEN.matches(store.getBusinessStatus()), "platformStatus", store.getPlatformStatus(),
         "lowStock", products.countLowStock(store.getId(), LOW_STOCK_THRESHOLD));
   }
 

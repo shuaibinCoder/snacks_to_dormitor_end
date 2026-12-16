@@ -24,7 +24,8 @@ import static com.tencent.wxcloudrun.dto.Data.*;
 import static com.tencent.wxcloudrun.constant.SnacksConstants.*;
 
 /** 只连接本测试启动的 MySQL 8 容器；普通 mvn test 不执行此类。 */
-@SpringBootTest(properties = {"snacks.wechat.appid=wx-test", "server.port=0"})
+@SpringBootTest(properties = {"snacks.wechat.appid=wx-test", "server.port=0",
+    "snacks.order-timeout.sweep-interval-ms=3600000"})
 @Testcontainers
 class SnacksMysqlIT {
   @Container
@@ -45,6 +46,8 @@ class SnacksMysqlIT {
   @Autowired SnacksService api;
   @Autowired ProductMapper products;
   @Autowired OrderMapper orders;
+  @Autowired OrderService orderService;
+  @Autowired OrderTimeoutJob timeoutJob;
   @Autowired StoreMapper stores;
   @Autowired UserMapper users;
   @Autowired PlatformUserMapper platformUsers;
@@ -194,6 +197,57 @@ class SnacksMysqlIT {
     assertEquals(5, orders.selectById(completed, false).getStatusHistory().size());
     Data stats = object("getMerchantStats", seller, new Data());
     assertEquals(1500, stats.number("todayAmount"));
+  }
+
+  @Test
+  void lateAcceptanceAndConcurrentSweepRestoreStockOnlyOnce() throws Exception {
+    Data created = create(buyer, "accept-timeout-request", 2);
+    String id = created.text("_id");
+    assertTrue(created.number("acceptDeadlineAt") > created.number("serverTime"));
+    jdbc.update("UPDATE orders SET acceptDeadlineAt=? WHERE `_id`=?", now() - 1000, id);
+
+    race(() -> { timeoutJob.closeOverdueOrders(); return null; }, () -> status(id, seller, "ACCEPTED"));
+
+    assertEquals("TIMEOUT_CLOSED", orders.selectById(id, false).getStatus());
+    assertFalse(orderService.expireDue(id));
+    assertEquals(10, products.selectById(productId, false).getStock());
+    assertEquals(2, orders.selectById(id, false).getStatusHistory().size());
+    assertEquals(2, count("SELECT COUNT(*) FROM notifications WHERE bizId=? AND type='ORDER_TIMEOUT_CLOSED'", id));
+    assertEquals(0, count("SELECT COUNT(*) FROM notification_deliveries d JOIN notifications n ON d.notificationId=n._id "
+        + "WHERE n.bizId=? AND d.channel='WECHAT_SUBSCRIBE'", id));
+  }
+
+  @Test
+  void acceptedAndLegacyOrdersAreNotClosedAndStatsMatchMerchantWorkstation() {
+    String accepted = create(buyer, "accepted-before-timeout", 1).text("_id");
+    status(accepted, seller, "ACCEPTED");
+    jdbc.update("UPDATE orders SET acceptDeadlineAt=? WHERE `_id`=?", now() - 1000, accepted);
+    String legacy = create(buyer, "legacy-without-deadline", 1).text("_id");
+    jdbc.update("UPDATE orders SET acceptDeadlineAt=0 WHERE `_id`=?", legacy);
+    timeoutJob.closeOverdueOrders();
+    assertEquals("ACCEPTED", orders.selectById(accepted, false).getStatus());
+    assertEquals("CREATED", orders.selectById(legacy, false).getStatus());
+    assertEquals(8, products.selectById(productId, false).getStock());
+    Data stats = object("getMerchantStats", seller, new Data());
+    assertEquals(1, stats.number("pending"));
+    assertEquals(1, stats.number("delivering"));
+    assertEquals(Collections.singletonList(legacy), stats.array("pendingOrderIds"));
+    assertFalse(object("setStoreOpen", seller, of("storeId", storeId, "isOpen", false)).flag("isOpen"));
+    assertFalse(object("getMerchantStats", seller, new Data()).flag("isOpen"));
+  }
+
+  @Test
+  void rejectionReasonIsPersistedAndInvalidReasonDoesNotChangeOrder() {
+    String id = create(buyer, "reason-order-request", 2).text("_id");
+    assertThrows(BusinessException.class, () -> object("updateOrderStatus", seller,
+        of("orderId", id, "status", "REJECTED", "rejectReason", "bad-reason")));
+    assertEquals("CREATED", orders.selectById(id, false).getStatus());
+    assertEquals(8, products.selectById(productId, false).getStock());
+    object("updateOrderStatus", seller, of("orderId", id, "status", "REJECTED", "rejectReason", "OUT_OF_RANGE"));
+    Data rejected = object("getOrder", buyer, of("orderId", id));
+    assertEquals("OUT_OF_RANGE", rejected.text("rejectReason"));
+    assertEquals("超出配送范围", rejected.text("rejectReasonLabel"));
+    assertEquals(10, products.selectById(productId, false).getStock());
   }
 
   @Test

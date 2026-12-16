@@ -398,6 +398,11 @@
         "description": "商家拒单后通知购买者。"
       },
       {
+        "code": "ORDER_TIMEOUT_CLOSED",
+        "label": "订单超时关闭",
+        "description": "超过接单时限后关闭订单，同时通知买家和店主。"
+      },
+      {
         "code": "ORDER_DELIVERING",
         "label": "商品开始配送",
         "description": "订单进入配送状态后通知购买者。"

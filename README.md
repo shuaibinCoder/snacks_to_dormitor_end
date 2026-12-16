@@ -8,6 +8,15 @@
 配套小程序：`/Users/shuaibin/WeChatProjects/snacks_to_dormitory`。原 `cloudfunctions/` 和云数据库保持独立；本服务仅使用新的 MySQL 测试库，不迁移、不双写、不自动切流。商品图片暂时沿用原微信云存储，MySQL 只保存文件 ID。
 
 
+## V1.1：未接单订单自动关闭
+
+- **空的新库**只执行一次 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)，已包含接单截止字段及扫描索引，不执行 V2。
+- **已执行旧版 V1 的库**先备份，再按 [V2 存量库升级 SQL](sql/upgrade/V2__order_accept_deadline.sql) 的注释核对字段与索引。两项都缺时执行一次 V2；都已匹配则跳过；不重跑 V1。升级 SQL 在应用资源目录之外，只供手工执行。已有订单的截止时间默认为 `0`，不会因这次升级被关闭。
+- 保持自动迁移关闭。若某环境已有旧版 V1 的 Flyway 历史记录，新文件的校验和会不同，不要直接启用 Flyway 或执行 `repair`。
+- 新订单默认有 5 分钟接单窗口。后台约每 15 秒扫描，按店铺、订单和商品加锁逐单处理，关闭状态、库存恢复与双方站内信在同一事务。详情读取和人工接单操作也会校验到期时间。超时不消耗微信授权。
+- 云托管需要至少一个运行实例，才能在没有小程序请求时执行定时扫描。若缩到 0，下次启动后补扫；查看详情和尝试处理时也会补关单。`ORDER_TIMEOUT_ENABLED=false` 会关闭扫描且不再给新单设置时限，已设定的截止时限仍有效；数据库字段仍须先添加。
+- Spring/MyBatis 联调测试使用独立 MySQL 容器，执行 `mvn -Pmysql-it verify`（需要 Docker）。可选的共享库只读检查与当前 V1 结构比对，不执行建表或变更。
+
 ## 验证环境准备
 
 以下是人工准备和验证步骤，代码实现不代表已经部署或完成真机验收。
@@ -26,7 +35,7 @@
    | `WECHAT_APPID` | 唯一允许访问的小程序 AppID，不配置则拒绝业务请求 |
    | `PORT` | 默认 `80`，可覆盖；云托管端口设置需与之相同 |
 
-3. 默认不执行任何建表、迁移或启动数据初始化：`spring.flyway.enabled=false`、`spring.sql.init.mode=never`、`snacks.initialize-on-startup=false`。`src/main/resources/db/migration/V1__snacks_business.sql` 保留作结构参考，启动不会执行；正常业务请求仍可读写数据库。
+3. 启动服务前，在空的新库人工执行一次 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)。应用启动默认不执行建表、迁移或数据初始化：`spring.flyway.enabled=false`、`spring.sql.init.mode=never`、`snacks.initialize-on-startup=false`。
 4. 不自动 baseline 非空库，不通过小程序请求建表；`initCollections` 仅兼容返回 `true`。现有库无需为启动补建 `flyway_schema_history`，也不要重复执行 V1。表结构和初始数据由维护者人工管理；管理员主动同步字典功能保留。
 5. 新环境的平台人员和商家权限需单独建立，见下方首位管理员初始化；已有有效管理员不用重复插入。不会把第一位访问者自动设为管理员。
 6. 小程序默认使用 Java 云托管，管理员仅在本机内存切换测试后端；不需要模式配置表或切换 SQL。
@@ -63,6 +72,7 @@
 ├── settings.xml                    maven 配置文件
 ├── springboot-cloudbaserun.iml     项目配置文件
 ├── tools/generate-schema.js        开发期建表、字典和字段说明生成器
+├── sql/upgrade                    存量库手工升级脚本（不随应用执行）
 └── src                             源码目录
     ├── main/java/com/tencent/wxcloudrun
     │   ├── controller              HTTP 入口
@@ -73,7 +83,7 @@
     │   └── config                  身份解析、异常和运行配置
     └── main/resources
         ├── mapper                  15 组实体对应的 Mapper XML/resultMap
-        ├── db/migration            历史 V1 业务建表脚本（默认不自动执行）
+        ├── db/migration            V1 业务建表脚本（新库一次执行，默认不自动执行）
         └── snacks                  中文字典与字段说明资源
 ~~~
 
@@ -94,7 +104,7 @@
 - 下单以服务端价格计价，合并商品并锁定库存；订单、库存和本单授权绑定同事务。取消/拒单回库存及完成计销量只执行一次。
 - 编辑已有商品必须带加载时的 `product.version`，库存或资料变化会推进版本，过期保存需刷新。业务 ID 使用 `cr_` 前缀，不能当成旧云数据库 ID。
 - 15 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
-- 15 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；更新字典及字段说明使用 `--resources-only`，不要重写已使用的 V1。
+- 15 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
 
 ## 首位超级管理员初始化（仅测试库）
 

@@ -734,6 +734,12 @@
         "description": "订单当前履约阶段。"
       },
       {
+        "field": "acceptDeadlineAt",
+        "label": "接单截止时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "接单截止的 Unix 毫秒值；0 表示未设置时限，不参与超时关单。"
+      },
+      {
         "field": "statusHistory",
         "label": "订单状态历史",
         "type": "JSON",

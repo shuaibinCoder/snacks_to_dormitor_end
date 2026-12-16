@@ -6,6 +6,8 @@ import com.tencent.wxcloudrun.dto.Data;
 import com.tencent.wxcloudrun.model.*;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.*;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -23,6 +25,9 @@ public class OrderService {
   private final ObjectMapper json;
   private final Labels labels;
   private final EntityView view;
+  // 关闭时新订单不设时限，已绑定的截止时间仍有效。
+  @Value("${snacks.order-timeout.enabled:true}")
+  private boolean timeoutEnabled = true;
 
   public OrderService(OrderMapper orders, StoreMapper stores, ProductMapper products, IdentityService identity,
       NotificationService notices, ObjectMapper json, Labels labels, EntityView view) {
@@ -43,6 +48,17 @@ public class OrderService {
     }
     Data result = view.data(order);
     result.remove("requestHash");
+    result.put("serverTime", now());
+    if (OrderStatus.REJECTED.matches(order.getStatus()) && order.getStatusHistory() != null) {
+      List<Data> history = order.getStatusHistory();
+      for (int i = history.size() - 1; i >= 0; i--) {
+        Data event = history.get(i);
+        if (OrderStatus.REJECTED.matches(event.text("status"))) {
+          result.with("rejectReason", event.text("reason"), "rejectReasonLabel", event.text("reasonLabel"));
+          break;
+        }
+      }
+    }
     return result;
   }
 
@@ -52,6 +68,10 @@ public class OrderService {
     if (order != null) {
       require(openid.equals(order.getBuyerOpenid()) || openid.equals(order.getSellerOpenid())
           || identity.platform(openid) != null, "无权查看该订单");
+      if (isDue(order, now())) {
+        closeDueOrder(order);
+        order = orders.selectById(id, true);
+      }
     }
     return publicOrder(order);
   }
@@ -156,7 +176,10 @@ public class OrderService {
     order.setTotalAmount(amount + store.getDeliveryFee());
     order.setBuyerNotificationGrantId(grant);
     order.setBuyerNotificationAuthorized(!grant.isEmpty());
-    order.setStatusHistory(Collections.singletonList(history(OrderStatus.CREATED.code())));
+    long submittedAt = now();
+    order.setCreatedAt(submittedAt);
+    order.setStatusHistory(Collections.singletonList(history(OrderStatus.CREATED.code()).with("time", submittedAt)));
+    order.setAcceptDeadlineAt(timeoutEnabled ? submittedAt + ORDER_ACCEPT_WINDOW_MILLIS : 0);
     require(orders.completeCreation(Entities.update(order)) == 1, "订单创建冲突，请重试");
     for (Product product : lockedProducts) {
       long quantity = quantities.get(product.getId());
@@ -196,58 +219,125 @@ public class OrderService {
     require(seller || buyer, "无权修改该订单");
     String old = order.getStatus();
     String target = e.text("status");
+    // 只有本来有权操作的请求会触发关单；截止时以取得行锁后的服务端时间为准。
+    require(!OrderStatus.TIMEOUT_CLOSED.matches(old), "订单已超时关闭，无法继续操作");
     require(allowed(old, target, seller, buyer), "当前订单状态不允许此操作");
-    List<Data> history = order.getStatusHistory() == null ? new ArrayList<>() : new ArrayList<>(order.getStatusHistory());
-    history.add(history(target));
-    order.setStatus(target);
-    order.setStatusHistory(history);
-    require(orders.transitionStatus(order.getId(), old, Entities.update(order)) == 1, "订单状态已变化，请刷新后重试");
+    if (isDue(order, now())) {
+      closeLockedOrder(store, order);
+      // 返回当前真实终态，而不是抛出异常回滚关单事务。
+      return publicOrder(orders.selectById(order.getId(), false));
+    }
+    OrderRejectionReason reason = OrderStatus.REJECTED.matches(target) ? rejectionReason(e.text("rejectReason")) : null;
+    transition(order, target, reason);
     if (oneOf(target, codes(OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.COMPLETED))) {
-      List<Data> items = order.getItems().stream()
-          .sorted(Comparator.comparing(v -> v.text("productId")))
-          .collect(Collectors.toList());
-      for (Data item : items) {
-        Product product = products.selectById(item.text("productId"), true);
-        require(product != null && store.getId().equals(product.getStoreId()), "订单商品不存在");
-        long quantity = item.number("quantity");
-        int changed = OrderStatus.COMPLETED.matches(target)
-            ? products.increaseSold(product.getId(), quantity, now())
-            : products.restoreStock(product.getId(), quantity, now());
-        require(changed == 1, "订单库存或销量更新失败");
-      }
-      if (OrderStatus.COMPLETED.matches(target)) {
-        require(stores.incrementMonthlySales(store.getId(), now()) == 1, "店铺销量更新失败");
-      }
+      updateInventory(store, order, OrderStatus.COMPLETED.matches(target));
     }
     if (!OrderStatus.COMPLETED.matches(target)) {
       boolean toMerchant = OrderStatus.CANCELED.matches(target);
       String type = toMerchant ? NotificationType.BUYER_CANCELED_ORDER.code()
           : NotificationType.forOrderStatus(OrderStatus.valueOf(target)).code();
       String status = labels.label(DictionaryType.ORDER_STATUS.code(), target);
-      Data notice = notices.notice(toMerchant ? order.getSellerOpenid() : order.getBuyerOpenid(),
-          toMerchant ? UserRole.MERCHANT_OWNER.code() : UserRole.CUSTOMER.code(),
-          NotificationCategory.ORDER.code(), type, store.getName() + "：" + status,
-          status, BizType.ORDER.code(), order.getId(),
-          ORDER_PAGE_PREFIX + order.getId() + (toMerchant ? "&mode=merchant" : ""), type + ":" + order.getId())
-          .with("subscriptionRole",
-              toMerchant ? SubscriptionRole.MERCHANT.code() : SubscriptionRole.BUYER.code(),
-              "subscriptionGrantId", toMerchant ? "" : order.getBuyerNotificationGrantId(),
-              "requireSpecificGrant", !toMerchant);
-      notices.create(notice, !toMerchant && target.equals(notices.config().getBuyerOrderPushStage()));
+      String summary = store.getName() + "：" + status + (reason == null ? "" : "（" + reason.label() + "）");
+      notices.create(orderNotice(order, toMerchant, type, summary, status)
+          .with("subscriptionGrantId", toMerchant ? "" : order.getBuyerNotificationGrantId(),
+              "requireSpecificGrant", !toMerchant),
+          !toMerchant && target.equals(notices.config().getBuyerOrderPushStage()));
     }
     return publicOrder(orders.selectById(order.getId(), false));
   }
 
-  /** 买卖双方各自允许的状态边，终态不能再次产生库存或销量副作用。 */
-  public static boolean allowed(String old, String target, boolean seller, boolean buyer) {
-    if (seller) {
-      return OrderStatus.CREATED.matches(old) && oneOf(target, codes(OrderStatus.ACCEPTED, OrderStatus.REJECTED))
-          || OrderStatus.ACCEPTED.matches(old) && OrderStatus.DELIVERING.matches(target)
-          || OrderStatus.DELIVERING.matches(old) && OrderStatus.DELIVERED.matches(target)
-          || OrderStatus.DELIVERED.matches(old) && OrderStatus.COMPLETED.matches(target);
+  /** 后台任务逐单提交，某单失败不阻断整批；不暴露为客户端 action。 */
+  @Transactional(isolation = Isolation.READ_COMMITTED, timeout = TRANSACTION_TIMEOUT_SECONDS)
+  public boolean expireDue(String id) {
+    Order order = orders.selectById(id, false);
+    return isDue(order, now()) && closeDueOrder(order);
+  }
+
+  private boolean closeDueOrder(Order startingOrder) {
+    // 与人工接单使用相同的加锁顺序：店铺 -> 订单 -> 按 ID 排序的商品。
+    Store store = stores.selectById(startingOrder.getStoreId(), true);
+    require(store != null, "记录不存在");
+    Order order = orders.selectById(startingOrder.getId(), true);
+    if (!isDue(order, now())) {
+      return false;
     }
-    return buyer && (OrderStatus.CREATED.matches(old) && OrderStatus.CANCELED.matches(target)
-        || OrderStatus.DELIVERED.matches(old) && OrderStatus.COMPLETED.matches(target));
+    closeLockedOrder(store, order);
+    return true;
+  }
+
+  private static boolean isDue(Order order, long time) {
+    return order != null && OrderStatus.CREATED.matches(order.getStatus())
+        && order.getAcceptDeadlineAt() > 0 && order.getAcceptDeadlineAt() <= time;
+  }
+
+  private void closeLockedOrder(Store store, Order order) {
+    transition(order, OrderStatus.TIMEOUT_CLOSED.code(), null);
+    updateInventory(store, order, false);
+    String type = NotificationType.ORDER_TIMEOUT_CLOSED.code();
+    String status = labels.label(DictionaryType.ORDER_STATUS.code(), OrderStatus.TIMEOUT_CLOSED.code());
+    notices.create(orderNotice(order, false, type, "商家未在 5 分钟内接单，订单已关闭，无需付款。", status), false);
+    notices.create(orderNotice(order, true, type, "订单因超时未接单而关闭，商品库存已恢复。", status), false);
+  }
+
+  private Data orderNotice(Order order, boolean merchant, String type, String summary, String status) {
+    // 同一微信同时是买卖双方时也生成两条业务视图不同的消息。
+    String dedupe = type + ":" + order.getId();
+    if (NotificationType.ORDER_TIMEOUT_CLOSED.matches(type)) dedupe += merchant ? ":merchant" : ":buyer";
+    return notices.notice(merchant ? order.getSellerOpenid() : order.getBuyerOpenid(),
+        merchant ? UserRole.MERCHANT_OWNER.code() : UserRole.CUSTOMER.code(),
+        NotificationCategory.ORDER.code(), type, summary, status, BizType.ORDER.code(), order.getId(),
+        ORDER_PAGE_PREFIX + order.getId() + (merchant ? "&mode=merchant" : ""), dedupe)
+        .with("subscriptionRole", merchant ? SubscriptionRole.MERCHANT.code() : SubscriptionRole.BUYER.code());
+  }
+
+  private void transition(Order order, String target, OrderRejectionReason reason) {
+    String old = order.getStatus();
+    List<Data> history = order.getStatusHistory() == null ? new ArrayList<>() : new ArrayList<>(order.getStatusHistory());
+    Data entry = history(target);
+    if (reason != null) {
+      entry.with("reason", reason.code(), "reasonLabel", reason.label());
+    }
+    history.add(entry);
+    order.setStatus(target);
+    order.setStatusHistory(history);
+    require(orders.transitionStatus(order.getId(), old, Entities.update(order)) == 1, "订单状态已变化，请刷新后重试");
+  }
+
+  private OrderRejectionReason rejectionReason(String value) {
+    // 兼容未升级的小程序；新页面必须选择一个原因。
+    if (value.isEmpty()) return OrderRejectionReason.OTHER;
+    for (OrderRejectionReason reason : OrderRejectionReason.values()) {
+      if (reason.matches(value)) return reason;
+    }
+    throw new BusinessException("请选择有效的拒单原因");
+  }
+
+  private void updateInventory(Store store, Order order, boolean completed) {
+    List<Data> items = order.getItems().stream()
+        .sorted(Comparator.comparing(v -> v.text("productId")))
+        .collect(Collectors.toList());
+    for (Data item : items) {
+      Product product = products.selectById(item.text("productId"), true);
+      require(product != null && store.getId().equals(product.getStoreId()), "订单商品不存在");
+      long quantity = item.number("quantity");
+      int changed = completed ? products.increaseSold(product.getId(), quantity, now())
+          : products.restoreStock(product.getId(), quantity, now());
+      require(changed == 1, "订单库存或销量更新失败");
+    }
+    if (completed) {
+      require(stores.incrementMonthlySales(store.getId(), now()) == 1, "店铺销量更新失败");
+    }
+  }
+
+  /** 买卖双方各自允许的状态边；同账号兼任时取两者并集。 */
+  public static boolean allowed(String old, String target, boolean seller, boolean buyer) {
+    boolean sellerAction = OrderStatus.CREATED.matches(old) && oneOf(target, codes(OrderStatus.ACCEPTED, OrderStatus.REJECTED))
+        || OrderStatus.ACCEPTED.matches(old) && OrderStatus.DELIVERING.matches(target)
+        || OrderStatus.DELIVERING.matches(old) && OrderStatus.DELIVERED.matches(target)
+        || OrderStatus.DELIVERED.matches(old) && OrderStatus.COMPLETED.matches(target);
+    boolean buyerAction = OrderStatus.CREATED.matches(old) && OrderStatus.CANCELED.matches(target)
+        || OrderStatus.DELIVERED.matches(old) && OrderStatus.COMPLETED.matches(target);
+    return (seller && sellerAction) || (buyer && buyerAction);
   }
 
   private Data history(String status) {

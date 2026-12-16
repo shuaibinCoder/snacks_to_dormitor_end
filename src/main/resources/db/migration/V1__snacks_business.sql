@@ -1,4 +1,8 @@
--- 首次初始化脚本；已应用 V1 的测试库须重建空库，不要重复执行本文件。
+-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含 V1.1 接单超时结构）。
+-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。
+-- 已执行旧版 V1 的存量库不要重跑建表；参见 sql/upgrade/V2__order_accept_deadline.sql。
+-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。
+
 CREATE TABLE `users` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
   `openid` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '微信云托管可信网关注入的 OpenID，区分大小写。',
@@ -136,6 +140,7 @@ CREATE TABLE `orders` (
   `buyerNotificationGrantId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '仅使用下单时明确确认产生的单次授权凭证。',
   `buyerNotificationAuthorized` TINYINT NOT NULL DEFAULT 0 COMMENT 'true表示购买者明确同意本单微信提醒。',
   `status` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '订单当前履约阶段。',
+  `acceptDeadlineAt` BIGINT NOT NULL DEFAULT 0 COMMENT '接单截止的 Unix 毫秒值；0 表示未设置时限，不参与超时关单。',
   `statusHistory` JSON COMMENT '记录每次状态变化的编码、中文名称和时间。',
   `requestId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '客户端结算请求键，与 buyerOpenid 共同唯一；相同内容重复请求返回原订单。',
   `requestHash` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '服务端计算的 SHA-256，用于检测幂等键复用冲突，不返回客户端。',
@@ -145,7 +150,8 @@ CREATE TABLE `orders` (
   UNIQUE KEY `idx_1` (`buyerOpenid`, `requestId`),
   KEY `idx_2` (`buyerOpenid`, `createdAt`),
   KEY `idx_3` (`sellerOpenid`, `createdAt`),
-  KEY `idx_4` (`storeId`, `status`, `createdAt`)
+  KEY `idx_4` (`storeId`, `status`, `createdAt`),
+  KEY `idx_orders_accept_deadline` (`status`, `acceptDeadlineAt`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='零食订单、商品快照、状态历史和下单幂等信息。';
 
 CREATE TABLE `audit_logs` (

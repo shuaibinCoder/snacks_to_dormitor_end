@@ -248,6 +248,8 @@ public final class SnacksConstants {
     CREATED("CREATED"),
     /** 商家已接单。 */
     ACCEPTED("ACCEPTED"),
+    /** 接单时限已过，订单关闭并返还库存。 */
+    TIMEOUT_CLOSED("TIMEOUT_CLOSED"),
     /** 商家拒单并回滚库存。 */
     REJECTED("REJECTED"),
     /** 购买者取消并回滚库存。 */
@@ -268,6 +270,26 @@ public final class SnacksConstants {
     @Override
     public String code() {
       return code;
+    }
+  }
+
+  /** 购买者可见的拒单原因；不使用客户端自由文本。 */
+  public enum OrderRejectionReason implements Coded {
+    OUT_OF_STOCK("缺货"), OUT_OF_RANGE("超出配送范围"), UNAVAILABLE("临时无法配送"), OTHER("其他原因");
+
+    private final String label;
+
+    OrderRejectionReason(String label) {
+      this.label = label;
+    }
+
+    @Override
+    public String code() {
+      return name();
+    }
+
+    public String label() {
+      return label;
     }
   }
 
@@ -376,6 +398,8 @@ public final class SnacksConstants {
     ORDER_ACCEPTED("ORDER_ACCEPTED"),
     /** 告知购买者商家已拒单。 */
     ORDER_REJECTED("ORDER_REJECTED"),
+    /** 告知买卖双方未接单订单超时关闭。 */
+    ORDER_TIMEOUT_CLOSED("ORDER_TIMEOUT_CLOSED"),
     /** 告知购买者订单正在配送。 */
     ORDER_DELIVERING("ORDER_DELIVERING"),
     /** 告知购买者订单已送达。 */
@@ -1030,6 +1054,7 @@ public final class SnacksConstants {
   public static final long LOW_STOCK_THRESHOLD = 5L;
   /** 毫秒制一天的长度，用于经营统计。 */
   public static final long ONE_DAY_MILLIS = 86_400_000L;
+  public static final long ORDER_ACCEPT_WINDOW_MILLIS = 5 * 60_000L;
   /** 平台工作台最近审计条数。 */
   public static final int RECENT_AUDIT_LIMIT = 10;
   /** 个人通知诊断显示的最近投递条数。 */

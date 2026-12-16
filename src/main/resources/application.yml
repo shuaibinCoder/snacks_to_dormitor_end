@@ -34,6 +34,8 @@ snacks:
   wechat:
     appid: ${WECHAT_APPID:}
   examples-enabled: false
+  order-timeout:
+    enabled: ${ORDER_TIMEOUT_ENABLED:true}
 
 management:
   endpoints:

@@ -14,11 +14,12 @@
     <result property="buyerNotificationGrantId" column="buyerNotificationGrantId"/>
     <result property="buyerNotificationAuthorized" column="buyerNotificationAuthorized"/>
     <result property="status" column="status"/>
+    <result property="acceptDeadlineAt" column="acceptDeadlineAt"/>
     <result property="statusHistory" column="statusHistory" typeHandler="com.tencent.wxcloudrun.dao.DataListTypeHandler"/>
     <result property="requestId" column="requestId"/><result property="requestHash" column="requestHash"/>
     <result property="createdAt" column="createdAt"/><result property="updatedAt" column="updatedAt"/>
   </resultMap>
-  <sql id="columns">`_id`, `orderNo`, `buyerOpenid`, `sellerOpenid`, `storeId`, `storeName`, `storeLogoEmoji`, `items`, `goodsAmount`, `deliveryFee`, `totalAmount`, `contactName`, `phone`, `location`, `deliveryMethod`, `note`, `buyerNotificationGrantId`, `buyerNotificationAuthorized`, `status`, `statusHistory`, `requestId`, `requestHash`, `createdAt`, `updatedAt`</sql>
+  <sql id="columns">`_id`, `orderNo`, `buyerOpenid`, `sellerOpenid`, `storeId`, `storeName`, `storeLogoEmoji`, `items`, `goodsAmount`, `deliveryFee`, `totalAmount`, `contactName`, `phone`, `location`, `deliveryMethod`, `note`, `buyerNotificationGrantId`, `buyerNotificationAuthorized`, `status`, `acceptDeadlineAt`, `statusHistory`, `requestId`, `requestHash`, `createdAt`, `updatedAt`</sql>
   <select id="selectById" resultMap="orderMap">
     SELECT <include refid="columns"/> FROM `orders` WHERE `_id`=#{id}<if test="lock"> FOR UPDATE</if>
   </select>
@@ -31,7 +32,7 @@
     (#{id},#{orderNo},#{buyerOpenid},#{sellerOpenid},#{storeId},#{storeName},#{storeLogoEmoji},
      #{items,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{goodsAmount},#{deliveryFee},#{totalAmount},
      #{contactName},#{phone},#{location},#{deliveryMethod},#{note},#{buyerNotificationGrantId},#{buyerNotificationAuthorized},
-     #{status},#{statusHistory,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{requestId},#{requestHash},#{createdAt},#{updatedAt})
+     #{status},#{acceptDeadlineAt},#{statusHistory,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{requestId},#{requestHash},#{createdAt},#{updatedAt})
   </insert>
   <update id="completeCreation" parameterType="com.tencent.wxcloudrun.model.Order">
     UPDATE `orders` SET `sellerOpenid`=#{sellerOpenid},`storeId`=#{storeId},`storeName`=#{storeName},
@@ -39,6 +40,7 @@
       `goodsAmount`=#{goodsAmount},`deliveryFee`=#{deliveryFee},`totalAmount`=#{totalAmount},`contactName`=#{contactName},
       `phone`=#{phone},`location`=#{location},`deliveryMethod`=#{deliveryMethod},`note`=#{note},
       `buyerNotificationGrantId`=#{buyerNotificationGrantId},`buyerNotificationAuthorized`=#{buyerNotificationAuthorized},
+      `acceptDeadlineAt`=#{acceptDeadlineAt},`createdAt`=#{createdAt},
       `statusHistory`=#{statusHistory,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},`updatedAt`=#{updatedAt}
     WHERE `_id`=#{id} AND `buyerOpenid`=#{buyerOpenid} AND `requestId`=#{requestId} AND `requestHash`=#{requestHash} AND `status`='CREATED'
   </update>
@@ -46,6 +48,17 @@
     SELECT <include refid="columns"/> FROM `orders`
     <choose><when test="sellerOpenid != null">WHERE `sellerOpenid`=#{sellerOpenid}</when><otherwise>WHERE `buyerOpenid`=#{buyerOpenid}</otherwise></choose>
     ORDER BY `createdAt` DESC, `_id` DESC LIMIT #{limit}
+  </select>
+  <select id="selectDueIds" resultType="string">
+    SELECT `_id` FROM `orders` WHERE `status`='CREATED' AND `acceptDeadlineAt` &gt; 0 AND `acceptDeadlineAt` &lt;= #{cutoff}
+    ORDER BY `acceptDeadlineAt` ASC, `_id` ASC LIMIT #{limit}
+  </select>
+  <select id="selectRecentPendingIds" resultType="string">
+    SELECT `_id` FROM `orders` WHERE `storeId`=#{storeId} AND `status`='CREATED'
+    ORDER BY `createdAt` DESC, `_id` DESC LIMIT #{limit}
+  </select>
+  <select id="oldestPendingCreatedAt" resultType="long">
+    SELECT COALESCE(MIN(`createdAt`),0) FROM `orders` WHERE `storeId`=#{storeId} AND `status`='CREATED'
   </select>
   <select id="countByStoreAndStatus" resultType="long">
     SELECT COUNT(*) FROM `orders` WHERE `storeId`=#{storeId} AND `status`=#{status}
@@ -55,7 +68,7 @@
   </select>
   <select id="sumCompletedSince" resultType="long">
     SELECT COALESCE(SUM(`totalAmount`),0) FROM `orders`
-    WHERE `storeId`=#{storeId} AND `createdAt` &gt;= #{createdAt} AND `status`='COMPLETED'
+    WHERE `storeId`=#{storeId} AND `updatedAt` &gt;= #{since} AND `status`='COMPLETED'
   </select>
   <update id="transitionStatus">
     UPDATE `orders` SET `status`=#{order.status},

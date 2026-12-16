@@ -16,12 +16,18 @@ public interface OrderMapper {
   int completeCreation(Order order);
   /** buyerOpenid 与 sellerOpenid 二选一，由服务层根据身份设置。 */
   List<Order> selectByOwner(@Param("buyerOpenid") String buyerOpenid, @Param("sellerOpenid") String sellerOpenid, @Param("limit") int limit);
+  /** 只找有明确时限、尚未接单的到期记录，逐单锁定在事务内重新检查。 */
+  List<String> selectDueIds(@Param("cutoff") long cutoff, @Param("limit") int limit);
+  /** 查询待接单的少量最新订单 ID，用于前台区分新单与旧单。 */
+  List<String> selectRecentPendingIds(@Param("storeId") String storeId, @Param("limit") int limit);
+  /** 最早的待接单时间；没有待处理订单时返回 0。 */
+  long oldestPendingCreatedAt(@Param("storeId") String storeId);
   /** 统计店铺指定状态的订单数。 */
   long countByStoreAndStatus(@Param("storeId") String storeId, @Param("status") String status);
   /** 统计店铺从指定毫秒时间起创建的订单数。 */
   long countByStoreSince(@Param("storeId") String storeId, @Param("createdAt") long createdAt);
-  /** 汇总店铺从指定毫秒时间起完成订单的总金额，单位为分。 */
-  long sumCompletedSince(@Param("storeId") String storeId, @Param("createdAt") long createdAt);
+  /** 汇总店铺从指定毫秒时间起完成的订单的总金额，单位为分。 */
+  long sumCompletedSince(@Param("storeId") String storeId, @Param("since") long since);
   /** 仅允许从已锁定的原状态迁移，0 行表示并发操作已抢先完成。 */
   int transitionStatus(@Param("id") String id, @Param("expectedStatus") String expectedStatus, @Param("order") Order order);
 }

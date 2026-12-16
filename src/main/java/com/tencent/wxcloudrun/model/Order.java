@@ -42,8 +42,10 @@ public class Order extends BusinessEntity {
   private String buyerNotificationGrantId;
   /** 是否已为本单绑定买家授权；不代表微信已经发送成功。 */
   private boolean buyerNotificationAuthorized;
-  /** PENDING、ACCEPTED、DELIVERING、DELIVERED、COMPLETED、CANCELED 或 REJECTED。 */
+  /** CREATED、ACCEPTED、DELIVERING、DELIVERED、COMPLETED、CANCELED、REJECTED 或 TIMEOUT_CLOSED。 */
   private String status;
+  /** 接单截止的 Unix 毫秒；0 表示历史订单未启用超时规则。 */
+  private long acceptDeadlineAt;
   /** 已发生的状态及中文标签，数组只能追加，不允许重复副作用。 */
   private List<com.tencent.wxcloudrun.dto.Data> statusHistory;
   /** 客户端生成的结算请求键，与 buyerOpenid 共同唯一。 */
