@@ -84,7 +84,8 @@ class BusinessRulesTest {
     Data store = labels.decorate(Store.class, of("approvalStatus", "APPROVED", "businessStatus", "OPEN"));
     assertTrue(store.flag("isOpen"));
     assertEquals("APPROVED", store.text("auditStatus"));
-    assertEquals(17, labels.schemas.size());
+    assertEquals(18, labels.schemas.size());
+    assertEquals("保存校区楼栋", labels.label("AUDIT_ACTION", "SAVE_CAMPUS_BUILDING"));
     assertEquals("设置附近校区开关", labels.label("AUDIT_ACTION", "SET_CAMPUS_LOCATION_ENABLED"));
     assertEquals("发送中",
         labels.decorate(NotificationDelivery.class, of("deliveryStatus", "SENDING")).text("deliveryStatusLabel"));
@@ -330,7 +331,7 @@ class BusinessRulesTest {
     old.setStoreId("store");
     old.setVersion(2);
     when(products.selectById("product", true)).thenReturn(old);
-    CatalogService catalog = new CatalogService(null, products, null, identity, null);
+    CatalogService catalog = new CatalogService(null, products, null, identity, null, null);
     assertThrows(BusinessException.class, () -> catalog.saveProduct(of("product",
         of("_id", "product", "storeId", "store", "version", 1, "name", "饼干", "price", 500, "stock", 9)), "owner"));
     verify(products, never()).updateDetails(any(), anyLong());

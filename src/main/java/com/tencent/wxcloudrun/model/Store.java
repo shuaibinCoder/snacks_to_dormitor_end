@@ -2,6 +2,7 @@ package com.tencent.wxcloudrun.model;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import java.util.List;
 import java.math.BigDecimal;
 
 /** 审核通过的商家店铺，对应 stores 表。 */
@@ -14,6 +15,12 @@ public class Store extends BusinessEntity {
   private String applicationId;
   /** 平台校区目录 ID；存量未补齐时为空。 */
   private String campusId;
+  /** 店铺所在宿舍楼栋，仅限服务校区目录。 */
+  private String baseBuildingId;
+  /** 可配送楼栋 ID 列表，包含本栋；空表示未配置。 */
+  private List<String> deliveryBuildingIds;
+  /** 公开自取交接点；空表示不支持自取。 */
+  private String pickupPoint;
   /** 对顾客展示的店铺名称。 */
   private String name;
   /** 店铺头像使用的 Emoji 文本。 */

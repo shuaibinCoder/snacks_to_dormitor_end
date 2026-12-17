@@ -18,7 +18,7 @@ public class Labels {
   public final List<Data> schemas;
   private final Map<String, Map<String, String>> labels = new HashMap<>();
 
-  /** 启动时加载开发期生成的字典与 17 张表字段说明。 */
+  /** 启动时加载开发期生成的字典与 18 张表字段说明。 */
   public Labels(ObjectMapper json) throws IOException {
     dictionaries = load(json, DICTIONARIES_RESOURCE);
     schemas = load(json, SCHEMAS_RESOURCE);

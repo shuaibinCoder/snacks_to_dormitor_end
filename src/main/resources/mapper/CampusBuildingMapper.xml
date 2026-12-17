@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tencent.wxcloudrun.dao.CampusBuildingMapper">
+  <resultMap id="buildingMap" type="com.tencent.wxcloudrun.model.CampusBuilding">
+    <id property="id" column="_id"/>
+    <result property="campusId" column="campusId"/><result property="name" column="name"/>
+    <result property="createdAt" column="createdAt"/><result property="updatedAt" column="updatedAt"/>
+  </resultMap>
+  <sql id="columns">`_id`, `campusId`, `name`, `createdAt`, `updatedAt`</sql>
+  <select id="selectById" resultMap="buildingMap">
+    SELECT <include refid="columns"/> FROM `campus_buildings` WHERE `_id`=#{id}
+  </select>
+  <select id="selectByCampus" resultMap="buildingMap">
+    SELECT <include refid="columns"/> FROM `campus_buildings` WHERE `campusId`=#{campusId} ORDER BY `name`, `_id`
+  </select>
+  <insert id="insert">
+    INSERT INTO `campus_buildings` (<include refid="columns"/>) VALUES (#{id},#{campusId},#{name},#{createdAt},#{updatedAt})
+  </insert>
+  <update id="rename">
+    UPDATE `campus_buildings` SET `name`=#{name}, `updatedAt`=#{updatedAt} WHERE `_id`=#{id} AND `campusId`=#{campusId}
+  </update>
+</mapper>

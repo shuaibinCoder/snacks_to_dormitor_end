@@ -34,6 +34,9 @@ public class Order extends BusinessEntity {
   private String phone;
   /** 宿舍楼及寝室等送达地址。 */
   private String location;
+  /** 本单交付校区和楼栋 ID 快照；旧订单为空。 */
+  private String deliveryCampusId;
+  private String deliveryBuildingId;
   /** 配送方式说明。 */
   private String deliveryMethod;
   /** 买家订单备注。 */

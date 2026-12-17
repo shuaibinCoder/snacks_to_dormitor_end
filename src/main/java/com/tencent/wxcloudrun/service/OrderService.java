@@ -25,12 +25,13 @@ public class OrderService {
   private final ObjectMapper json;
   private final Labels labels;
   private final EntityView view;
+  private final DeliveryScopeService delivery;
   // 关闭时新订单不设时限，已绑定的截止时间仍有效。
   @Value("${snacks.order-timeout.enabled:true}")
   private boolean timeoutEnabled = true;
 
   public OrderService(OrderMapper orders, StoreMapper stores, ProductMapper products, IdentityService identity,
-      NotificationService notices, ObjectMapper json, Labels labels, EntityView view) {
+      NotificationService notices, ObjectMapper json, Labels labels, EntityView view, DeliveryScopeService delivery) {
     this.orders = orders;
     this.stores = stores;
     this.products = products;
@@ -39,6 +40,7 @@ public class OrderService {
     this.json = json;
     this.labels = labels;
     this.view = view;
+    this.delivery = delivery;
   }
 
   /** 请求摘要只用于服务端幂等比较，任何订单响应都将其删除。 */
@@ -110,13 +112,24 @@ public class OrderService {
     require(location.length() <= 1000 && in.text("note").length() <= 1000, "地址或备注过长");
     Data input = of("storeId", in.required("storeId", 64), "contactName", in.required("contactName", 100),
         "phone", phone, "location", location, "deliveryMethod", method, "note", in.text("note"));
+    // 缺省不加入新字段，已成功的旧客户端请求仍可按旧摘要幂等查询。
+    if (!in.text("deliveryCampusId").isEmpty() || !in.text("deliveryBuildingId").isEmpty()) {
+      input.with("deliveryCampusId", in.text("deliveryCampusId"), "deliveryBuildingId", in.text("deliveryBuildingId"));
+    }
     String hash = hash(new Data(input).with("items", quantities,
         "buyerNotificationGrantId", in.text("buyerNotificationGrantId")));
-    Order existing = orders.selectByRequest(openid, requestId, true);
+    Order existing = orders.selectByRequest(openid, requestId, false);
     if (existing != null) {
       return matchingExisting(existing, hash);
     }
 
+    // 与履约和配送设置共用店铺行锁。等锁后重新检查幂等，避免旧重试被新配送设置拦截。
+    Store store = stores.selectById(input.text("storeId"), true);
+    require(store != null, "记录不存在");
+    existing = orders.selectByRequest(openid, requestId, true);
+    if (existing != null) return matchingExisting(existing, hash);
+    require(CatalogService.visible(store) && StoreBusinessStatus.OPEN.matches(store.getBusinessStatus()),
+        "店铺当前无法接单");
     Order order = new Order();
     order.setOrderNo(ORDER_NO_PREFIX + temporaryOrderNumber());
     order.setBuyerOpenid(openid);
@@ -126,6 +139,7 @@ public class OrderService {
     order.setLocation(location);
     order.setDeliveryMethod(method);
     order.setNote(input.text("note"));
+    delivery.applyAddress(store, order, input);
     order.setItems(new ArrayList<>());
     order.setStatus(OrderStatus.CREATED.code());
     order.setStatusHistory(new ArrayList<>());
@@ -144,10 +158,6 @@ public class OrderService {
       return matchingExisting(raced, hash);
     }
 
-    Store store = stores.selectById(order.getStoreId(), true);
-    require(store != null, "记录不存在");
-    require(CatalogService.visible(store) && StoreBusinessStatus.OPEN.matches(store.getBusinessStatus()),
-        "店铺当前无法接单");
     List<Data> items = new ArrayList<>();
     List<Product> lockedProducts = new ArrayList<>();
     long amount = 0;
@@ -172,8 +182,9 @@ public class OrderService {
     order.setStoreLogoEmoji(store.getLogoEmoji());
     order.setItems(items);
     order.setGoodsAmount(amount);
-    order.setDeliveryFee(store.getDeliveryFee());
-    order.setTotalAmount(amount + store.getDeliveryFee());
+    long fee = DeliveryMethod.SELF_PICKUP.matches(method) ? 0 : store.getDeliveryFee();
+    order.setDeliveryFee(fee);
+    order.setTotalAmount(amount + fee);
     order.setBuyerNotificationGrantId(grant);
     order.setBuyerNotificationAuthorized(!grant.isEmpty());
     long submittedAt = now();

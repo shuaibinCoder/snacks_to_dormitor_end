@@ -792,6 +792,11 @@
         "code": "SET_CAMPUS_LOCATION_ENABLED",
         "label": "设置附近校区开关",
         "description": "管理员开启或关闭首页附近校区推荐。"
+      },
+      {
+        "code": "SAVE_CAMPUS_BUILDING",
+        "label": "保存校区楼栋",
+        "description": "管理员新增或更名公开宿舍楼栋。"
       }
     ],
     "version": "2026-10-26-v4"
@@ -841,6 +846,11 @@
         "code": "CAMPUS",
         "label": "服务校区",
         "description": "平台维护的服务校区目录项。"
+      },
+      {
+        "code": "CAMPUS_BUILDING",
+        "label": "校区楼栋",
+        "description": "平台维护的公开宿舍楼栋目录项。"
       }
     ],
     "version": "2026-10-26-v4"

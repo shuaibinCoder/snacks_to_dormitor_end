@@ -20,6 +20,7 @@ public interface StoreMapper {
   int updateApproval(Store store);
   /** 商家只能编辑经营资料，不能通过此语句修改审批状态。 */
   int updateProfile(Store store);
+  int updateDelivery(Store store);
   int updateCampus(@Param("id") String id, @Param("campusId") String campusId, @Param("updatedAt") long updatedAt);
   /** 仅修改商家营业状态，不改变平台审核状态。 */
   int updateBusinessStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") long updatedAt);

@@ -16,9 +16,9 @@ const specs = {
   campuses: ['schoolName:s campusName:s latitude:c longitude:c', ['UNIQUE uk_campuses_school_name(schoolName,campusName)']],
   merchant_applications: ['applicantOpenid:k campusId:r storeName:s ownerName:s phone:s wechatContact:s businessHours:s businessCategories:j serviceDescription:t notice:t minimumOrder:n deliveryFee:n deliveryMinutes:n status:s publicMessage:t internalNote:t feeAmount:n paymentInstruction:t assignedOperatorOpenid:k contactLogs:j storeId:k approvedBy:k rejectedBy:k submittedAt:n contactedAt:n paidAt:n approvedAt:n rejectedAt:n', ['INDEX(applicantOpenid,createdAt)', 'INDEX(status,updatedAt)']],
   merchant_payments: ['applicationId:k applicantOpenid:k amount:n paymentMethod:s paymentTime:n voucherFileId:t status:s confirmedBy:k note:t', ['INDEX(applicationId,createdAt)']],
-  stores: ['ownerOpenid:k applicationId:k campusId:r name:s logoEmoji:s notice:t ownerName:s phone:s businessHours:s deliveryMinutes:n minimumOrder:n deliveryFee:n rating:d monthlySales:n approvalStatus:s platformStatus:s businessStatus:s approvedAt:n approvedBy:k', ['UNIQUE(ownerOpenid)', 'INDEX(approvalStatus,platformStatus,monthlySales)', 'INDEX idx_stores_campus_public(campusId,approvalStatus,platformStatus,monthlySales)']],
+  stores: ['ownerOpenid:k applicationId:k campusId:r baseBuildingId:r deliveryBuildingIds:j pickupPoint:t name:s logoEmoji:s notice:t ownerName:s phone:s businessHours:s deliveryMinutes:n minimumOrder:n deliveryFee:n rating:d monthlySales:n approvalStatus:s platformStatus:s businessStatus:s approvedAt:n approvedBy:k', ['UNIQUE(ownerOpenid)', 'INDEX(approvalStatus,platformStatus,monthlySales)', 'INDEX idx_stores_campus_public(campusId,approvalStatus,platformStatus,monthlySales)']],
   products: ['storeId:k name:s category:s price:n stock:n sold:n emoji:s image:t status:s version:n', ['INDEX(storeId,createdAt)']],
-  orders: ['orderNo:k buyerOpenid:k sellerOpenid:k storeId:k storeName:s storeLogoEmoji:s items:j goodsAmount:n deliveryFee:n totalAmount:n contactName:s phone:s location:t deliveryMethod:s note:t buyerNotificationGrantId:k buyerNotificationAuthorized:b status:s acceptDeadlineAt:n statusHistory:j requestId:k requestHash:k', ['UNIQUE(orderNo)', 'UNIQUE(buyerOpenid,requestId)', 'INDEX(buyerOpenid,createdAt)', 'INDEX(sellerOpenid,createdAt)', 'INDEX(storeId,status,createdAt)', orderDeadlineIndex]],
+  orders: ['orderNo:k buyerOpenid:k sellerOpenid:k storeId:k storeName:s storeLogoEmoji:s items:j goodsAmount:n deliveryFee:n totalAmount:n contactName:s phone:s location:t deliveryCampusId:r deliveryBuildingId:r deliveryMethod:s note:t buyerNotificationGrantId:k buyerNotificationAuthorized:b status:s acceptDeadlineAt:n statusHistory:j requestId:k requestHash:k', ['UNIQUE(orderNo)', 'UNIQUE(buyerOpenid,requestId)', 'INDEX(buyerOpenid,createdAt)', 'INDEX(sellerOpenid,createdAt)', 'INDEX(storeId,status,createdAt)', orderDeadlineIndex]],
   audit_logs: ['operatorOpenid:k operatorRole:s action:s targetType:s targetId:k before:j after:j reason:t', ['INDEX(createdAt)']],
   system_dictionaries: ['type:k name:s description:t items:j version:s', ['UNIQUE(type)']],
   system_collection_schemas: ['collection:k name:s description:t fields:j version:s', ['UNIQUE(collection)']],
@@ -26,12 +26,14 @@ const specs = {
   notification_deliveries: ['notificationId:k recipientOpenid:k recipientRole:s subscriptionRole:s channel:s templateKey:k templateId:s subscriptionGrantId:k deliveryStatus:s attemptCount:n lastErrorCode:s lastErrorMessage:t sentAt:n', ['UNIQUE(notificationId,channel)', 'INDEX(recipientOpenid,channel,createdAt)']],
   notification_preferences: ['openid:k templateKey:k subscriptionRole:s lastPermission:s grantedCount:n lastGrantId:k lastScene:s', ['UNIQUE(openid,templateKey,subscriptionRole)']],
   notification_grants: ['openid:k templateKey:k subscriptionRole:s scene:s status:s boundBizType:s boundBizId:k consumedAt:n', ['INDEX(openid,status,createdAt)']],
-  notification_templates: ['key:k keyLabel:s description:t policyVersion:s policyVersionLabel:s templateId:s enabled:b miniprogramState:s buyerOrderPushStage:s fields:j', ['UNIQUE(key)']]
+  notification_templates: ['key:k keyLabel:s description:t policyVersion:s policyVersionLabel:s templateId:s enabled:b miniprogramState:s buyerOrderPushStage:s fields:j', ['UNIQUE(key)']],
+  campus_buildings: ['campusId:k name:s', ['UNIQUE uk_campus_buildings_name(campusId,name)']]
 }
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
   platform_users: '平台运营、管理员和超级管理员授权。',
   platform_feature_flags: '平台统一维护的功能开关；无记录则按业务默认关闭。',
+  campus_buildings: '平台维护的校区公开楼栋目录，不记录学生所在房间。',
   campuses: '平台维护的公共校区目录，仅包含校区中心点，不保存学生或商家位置。',
   merchant_applications: '商家入驻资料、联系过程、付款和审核状态。',
   merchant_payments: '商家入驻线下收款登记，不是在线支付流水。',
@@ -40,7 +42,7 @@ const tableComments = {
   orders: '零食订单、商品快照、状态历史和下单幂等信息。',
   audit_logs: '平台管理操作的不可变审计快照。',
   system_dictionaries: '状态和角色等固定编码的中文字典。',
-  system_collection_schemas: '17 张 MySQL 业务表的字段中文说明。',
+  system_collection_schemas: '18 张 MySQL 业务表的字段中文说明。',
   notifications: '用户站内消息及微信投递业务上下文。',
   notification_deliveries: '站内和微信通道的投递状态与错误诊断。',
   notification_preferences: '用户、模板和订阅身份组合的授权汇总。',
@@ -50,6 +52,14 @@ const tableComments = {
 const types = { c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
+  'campus_buildings.campusId': { label: '楼栋所属校区 ID', description: '关联 campuses 表；并入唯一键，不允许将楼栋迁到其他校区。' },
+  'campus_buildings.name': { label: '宿舍楼栋名称', description: '学校公开的楼栋名称；在同一校区内唯一。' },
+  'stores.baseBuildingId': { label: '店铺所在楼栋', description: '校区楼栋目录 ID；空表示暂未设置，不接受新订单。' },
+  'stores.deliveryBuildingIds': { label: '可配送楼栋', description: '本校区内可配送楼栋 ID 的 JSON 数组，包含本栋。' },
+  'stores.pickupPoint': { label: '公开自取交接点', description: '填入公开交接点即支持到店自取；空表示不支持。' },
+  'orders.deliveryCampusId': { label: '交付校区 ID 快照', description: '本单创建时校验通过的交付校区；旧订单为空。' },
+  'orders.deliveryBuildingId': { label: '交付楼栋 ID 快照', description: '本单创建时校验通过的交付楼栋；旧订单为空。' },
+  'orders.location': { label: '交付位置文本快照', description: '创建时拼接的校区、楼栋及交付信息；楼栋改名不影响历史。' },
   'platform_feature_flags._id': { label: '功能编码', description: '服务端固定的功能编码。NEARBY_CAMPUS 表示首页附近校区推荐。' },
   'platform_feature_flags.enabled': { label: '运营开关', description: '0 表示关闭，1 表示启用；只控制业务入口，不代表已取得微信接口权限。' },
   'campuses.schoolName': { label: '学校名称', description: '平台确认的学校全称；与校区名称共同唯一。' },
@@ -77,7 +87,7 @@ const extraFields = {
   'system_dictionaries.description': { label: '字典说明', description: '字典编码的业务用途和适用范围。' },
   'system_dictionaries.items': { label: '字典项', description: '字典项 JSON 数组，每项包含 code、label 和 description。' },
   'system_dictionaries.version': { label: '资源版本', description: '开发期字典资源版本，由初始化服务维护。' },
-  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 17 张 MySQL 业务表之一，全表唯一。' },
+  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 18 张 MySQL 业务表之一，全表唯一。' },
   'system_collection_schemas.name': { label: '业务表名称', description: '业务表用途的中文展示名称。' },
   'system_collection_schemas.description': { label: '业务表说明', description: '业务表的数据内容和使用边界。' },
   'system_collection_schemas.fields': { label: '字段说明', description: '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。' },
@@ -120,7 +130,7 @@ function indexSql(index, i) {
   return `${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`${name}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`
 }
 const notes = [
-  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时及服务校区结构）。',
+  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、服务校区及配送楼栋结构）。',
   '-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。',
   '-- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。',
   '-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。'
@@ -135,10 +145,12 @@ const dictionaries = dictionaryDocuments().map(({ updatedAt, ...d }) => d)
 dictionaries.find(d => d.type === 'AUDIT_ACTION').items.push(
   { code: 'SAVE_CAMPUS', label: '保存校区', description: '管理员创建或更新服务校区及公开中心点。' },
   { code: 'SET_STORE_CAMPUS', label: '调整店铺服务校区', description: '管理员为店铺补填或更正服务校区。' },
-  { code: 'SET_CAMPUS_LOCATION_ENABLED', label: '设置附近校区开关', description: '管理员开启或关闭首页附近校区推荐。' }
+  { code: 'SET_CAMPUS_LOCATION_ENABLED', label: '设置附近校区开关', description: '管理员开启或关闭首页附近校区推荐。' },
+  { code: 'SAVE_CAMPUS_BUILDING', label: '保存校区楼栋', description: '管理员新增或更名公开宿舍楼栋。' }
 )
 dictionaries.find(d => d.type === 'AUDIT_TARGET_TYPE').items.push(
-  { code: 'CAMPUS', label: '服务校区', description: '平台维护的服务校区目录项。' }
+  { code: 'CAMPUS', label: '服务校区', description: '平台维护的服务校区目录项。' },
+  { code: 'CAMPUS_BUILDING', label: '校区楼栋', description: '平台维护的公开宿舍楼栋目录项。' }
 )
 const sending = { code: 'SENDING', label: '发送中', description: '已原子领取授权，等待外部发送结果；不自动重新领取。' }
 const unknown = { code: 'UNKNOWN', label: '结果未知', description: '外部发送结果不确定，保留诊断且不自动重发。' }
@@ -154,7 +166,7 @@ dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授�
 const schemas = entries.map(t => ({
   _id: t.name,
   collection: t.name,
-  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
+  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关', campus_buildings: '校区楼栋' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
   description: tableComments[t.name],
   version: 'cloudrun-v1',
   fields: Object.entries(t.columns).map(([field, type]) => fieldMeta(t.name, field, type))
@@ -167,4 +179,4 @@ function write(file, content) {
 if (!process.argv.includes('--resources-only')) write('src/main/resources/db/migration/V1__snacks_business.sql', sql)
 write('src/main/resources/snacks/dictionaries.json', JSON.stringify(dictionaries, null, 2) + '\n')
 write('src/main/resources/snacks/schemas.json', JSON.stringify(schemas, null, 2) + '\n')
-console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 17 张业务表及字典资源；原云函数未修改。')
+console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 18 张业务表及字典资源；原云函数未修改。')

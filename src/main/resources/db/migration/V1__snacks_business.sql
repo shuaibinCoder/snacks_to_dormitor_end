@@ -1,4 +1,4 @@
--- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时及服务校区结构）。
+-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、服务校区及配送楼栋结构）。
 -- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。
 -- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。
 -- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。
@@ -101,6 +101,9 @@ CREATE TABLE `stores` (
   `ownerOpenid` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '店铺所属微信用户OPENID。',
   `applicationId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '创建该店铺的商家入驻申请ID。',
   `campusId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '关联 campuses 表；空表示未归类，仍可搜店和分享。由平台审核或补填。',
+  `baseBuildingId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '校区楼栋目录 ID；空表示暂未设置，不接受新订单。',
+  `deliveryBuildingIds` JSON COMMENT '本校区内可配送楼栋 ID 的 JSON 数组，包含本栋。',
+  `pickupPoint` TEXT COMMENT '填入公开交接点即支持到店自取；空表示不支持。',
   `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '学生搜索和店铺页面展示的名称。',
   `logoEmoji` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'MVP使用的店铺Emoji图标。',
   `notice` TEXT COMMENT '学生进入店铺时展示的公告。',
@@ -155,7 +158,9 @@ CREATE TABLE `orders` (
   `totalAmount` BIGINT NOT NULL DEFAULT 0 COMMENT '双方线下结算金额，单位为分。',
   `contactName` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '订单履约联系人。',
   `phone` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '商家配送联系使用。',
-  `location` TEXT COMMENT '宿舍房间或约定交付位置。',
+  `location` TEXT COMMENT '创建时拼接的校区、楼栋及交付信息；楼栋改名不影响历史。',
+  `deliveryCampusId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '本单创建时校验通过的交付校区；旧订单为空。',
+  `deliveryBuildingId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin COMMENT '本单创建时校验通过的交付楼栋；旧订单为空。',
   `deliveryMethod` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '送到门口、公共区域、一楼或自取。',
   `note` TEXT COMMENT '购买者提交的订单补充说明。',
   `buyerNotificationGrantId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '仅使用下单时明确确认产生的单次授权凭证。',
@@ -204,7 +209,7 @@ CREATE TABLE `system_dictionaries` (
 
 CREATE TABLE `system_collection_schemas` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
-  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 17 张 MySQL 业务表之一，全表唯一。',
+  `collection` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '保留原集合字段名，实际为 18 张 MySQL 业务表之一，全表唯一。',
   `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '业务表用途的中文展示名称。',
   `description` TEXT COMMENT '业务表的数据内容和使用边界。',
   `fields` JSON COMMENT '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。',
@@ -212,7 +217,7 @@ CREATE TABLE `system_collection_schemas` (
   `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   UNIQUE KEY `idx_0` (`collection`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='17 张 MySQL 业务表的字段中文说明。';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='18 张 MySQL 业务表的字段中文说明。';
 
 CREATE TABLE `notifications` (
   `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
@@ -307,3 +312,12 @@ CREATE TABLE `notification_templates` (
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   UNIQUE KEY `idx_0` (`key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='统一订阅消息模板及买家通知策略。';
+
+CREATE TABLE `campus_buildings` (
+  `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
+  `campusId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '关联 campuses 表；并入唯一键，不允许将楼栋迁到其他校区。',
+  `name` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '学校公开的楼栋名称；在同一校区内唯一。',
+  `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
+  `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
+  UNIQUE KEY `uk_campus_buildings_name` (`campusId`, `name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='平台维护的校区公开楼栋目录，不记录学生所在房间。';

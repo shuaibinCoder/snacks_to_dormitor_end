@@ -68,6 +68,7 @@ class SnacksMysqlIT {
   private String buyer;
   private String storeId;
   private String campusId;
+  private String buildingId;
   private String productId;
   private Data application;
   private TransactionTemplate tx;
@@ -83,7 +84,7 @@ class SnacksMysqlIT {
   private Data order(String request, long quantity) {
     return of("requestId", request, "storeId", storeId,
         "items", Arrays.asList(of("productId", productId, "quantity", quantity)),
-        "contactName", "测试同学", "phone", "13800000000", "location", "1号楼101",
+        "contactName", "测试同学", "phone", "13800000000", "location", "101门口", "deliveryCampusId", campusId, "deliveryBuildingId", buildingId,
         "deliveryMethod", "送到寝室门口", "note", "测试订单");
   }
 
@@ -130,13 +131,15 @@ class SnacksMysqlIT {
     call("setPaymentPending", admin, of("applicationId", application.text("_id"), "feeAmount", 12300));
     call("confirmOfflinePayment", admin, of("applicationId", application.text("_id")));
     storeId = object("approveMerchantApplication", admin, of("applicationId", application.text("_id"))).text("storeId");
+    buildingId = saveBuilding(campusId, "1号楼");
+    saveDelivery(buildingId, List.of(), "");
     productId = object("saveProduct", seller, of("product",
         of("storeId", storeId, "name", "饼干🍪", "price", 500, "stock", 10))).text("_id");
   }
 
   @Test
   void migrationJsonContractsAndAtomicApproval() {
-    assertEquals(17, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
+    assertEquals(18, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
     assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class) >= 1);
     Data identity = object("getMyIdentity", seller, new Data());
     assertTrue(identity.array("roles").contains("MERCHANT_OWNER"));
@@ -223,6 +226,73 @@ class SnacksMysqlIT {
     String approved = object("approveMerchantApplication", admin, of("applicationId", oldApp, "campusId", campusId)).text("storeId");
     assertEquals(campusId, stores.selectById(approved, false).getCampusId());
     assertEquals(campusId, object("getMyMerchantApplication", oldOwner, new Data()).text("campusId"));
+  }
+
+  private String saveBuilding(String campus, String name) {
+    return object("saveCampusBuilding", admin, of("building", of("campusId", campus, "name", name))).text("_id");
+  }
+
+  private Data saveDelivery(String base, List<String> extras, String pickup) {
+    return object("saveStoreDelivery", seller, of("storeId", storeId, "delivery", of("campusId", campusId,
+        "baseBuildingId", base, "additionalBuildingIds", extras, "pickupPoint", pickup)));
+  }
+
+  @Test
+  void deliveryScopeRejectsOtherCampusOrBuildingBeforeAnyOrderSideEffects() {
+    String otherCampus = object("saveCampus", admin, of("campus", of("schoolName", "其他学校" + id(),
+        "campusName", "本部"))).text("_id");
+    String sameNameOtherCampus = saveBuilding(otherCampus, "1号楼");
+    String neighbor = saveBuilding(campusId, "2号楼");
+    assertThrows(BusinessException.class, () -> saveBuilding(campusId, "1号楼"));
+    assertThrows(BusinessException.class, () -> saveDelivery(buildingId, List.of(sameNameOtherCampus), ""));
+    assertThrows(BusinessException.class, () -> call("saveCampusBuilding", seller, of("building", of("campusId", campusId, "name", "3号楼"))));
+    assertThrows(BusinessException.class, () -> call("saveStoreDelivery", buyer,
+        of("storeId", storeId, "delivery", of("campusId", campusId, "baseBuildingId", buildingId))));
+    assertEquals(2, object("listCampusBuildings", buyer, of("campusId", campusId)).array("buildings").size());
+    assertEquals(1, object("getStore", buyer, of("storeId", storeId)).object("store").object("deliveryScope").array("buildings").size());
+    for (Data input : List.of(
+        order("other-campus", 1).with("deliveryCampusId", otherCampus, "deliveryBuildingId", sameNameOtherCampus),
+        order("forged-campus", 1).with("deliveryBuildingId", sameNameOtherCampus),
+        order("outside-scope", 1).with("deliveryBuildingId", neighbor, "location", "1号楼"),
+        order("no-delivery-id", 1).with("deliveryBuildingId", ""),
+        order("pickup-disabled", 1).with("deliveryMethod", "到店自取"))) {
+      assertEquals("DELIVERY_SCOPE_INVALID", assertThrows(BusinessException.class,
+          () -> call("createOrder", buyer, of("order", input))).code);
+    }
+    assertEquals(0, count("SELECT COUNT(*) FROM orders WHERE storeId=?", storeId));
+    assertEquals(0, count("SELECT COUNT(*) FROM notifications WHERE recipientOpenid=? AND type='NEW_ORDER'", seller));
+    assertEquals(10, products.selectById(productId, false).getStock());
+  }
+
+  @Test
+  void validDeliveryAndPickupPersistAddressSnapshotsAndIdempotencyAfterScopeChanges() {
+    String neighbor = saveBuilding(campusId, "2号楼");
+    saveDelivery(buildingId, List.of(neighbor), "一楼公共区域");
+    jdbc.update("UPDATE stores SET deliveryFee=100 WHERE `_id`=?", storeId);
+    Data input = order("building-snapshot", 2).with("deliveryBuildingId", neighbor);
+    Data delivered = object("createOrder", buyer, of("order", input));
+    assertEquals(campusId, delivered.text("deliveryCampusId"));
+    assertEquals(neighbor, delivered.text("deliveryBuildingId"));
+    assertTrue(delivered.text("location").endsWith("东校区 · 2号楼 · 101门口"));
+    assertEquals(100, delivered.number("deliveryFee"));
+    Data pickup = object("createOrder", buyer, of("order", order("pickup-allowed", 1).with("deliveryMethod", "到店自取",
+        "deliveryCampusId", "", "deliveryBuildingId", "", "location", "")));
+    assertEquals(buildingId, pickup.text("deliveryBuildingId"));
+    assertTrue(pickup.text("location").endsWith("1号楼 · 一楼公共区域"));
+    assertEquals(0, pickup.number("deliveryFee"));
+    assertEquals(500, pickup.number("totalAmount"));
+    call("saveCampusBuilding", admin, of("building", of("campusId", campusId, "_id", neighbor, "name", "新二号楼")));
+    saveDelivery(buildingId, List.of(), "");
+    Data repeated = object("createOrder", buyer, of("order", input));
+    assertEquals(delivered.text("_id"), repeated.text("_id"));
+    assertEquals(delivered.text("location"), repeated.text("location"));
+    assertEquals(7, products.selectById(productId, false).getStock());
+    String movedCampus = object("saveCampus", admin, of("campus", of("schoolName", "迁移校区" + id(),
+        "campusName", "本部"))).text("_id");
+    call("setStoreCampus", admin, of("storeId", storeId, "campusId", movedCampus));
+    assertFalse(object("getStoreDelivery", buyer, of("storeId", storeId)).flag("ready"));
+    assertEquals("DELIVERY_SCOPE_INVALID", assertThrows(BusinessException.class,
+        () -> create(buyer, "unconfigured-shop", 1)).code);
   }
 
   @Test

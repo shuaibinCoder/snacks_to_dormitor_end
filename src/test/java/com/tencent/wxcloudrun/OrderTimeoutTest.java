@@ -41,7 +41,7 @@ class OrderTimeoutTest {
   void setup() throws Exception {
     ObjectMapper json = new ObjectMapper();
     Labels labels = new Labels(json);
-    service = new OrderService(orders, stores, products, identity, notices, json, labels, new EntityView(json, labels));
+    service = new OrderService(orders, stores, products, identity, notices, json, labels, new EntityView(json, labels), null);
     order.setId("order");
     order.setStatus("CREATED");
     order.setBuyerOpenid("buyer");

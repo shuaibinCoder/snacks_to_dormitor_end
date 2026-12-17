@@ -16,14 +16,16 @@ public class CatalogService {
   private final OrderMapper orders;
   private final IdentityService identity;
   private final EntityView view;
+  private final DeliveryScopeService delivery;
 
   public CatalogService(StoreMapper stores, ProductMapper products, OrderMapper orders,
-      IdentityService identity, EntityView view) {
+      IdentityService identity, EntityView view, DeliveryScopeService delivery) {
     this.stores = stores;
     this.products = products;
     this.orders = orders;
     this.identity = identity;
     this.view = view;
+    this.delivery = delivery;
   }
 
   /** 店铺列表查询条件由固定 Mapper 参数表达，不接受动态列名。 */
@@ -36,7 +38,7 @@ public class CatalogService {
     Store store = stores.selectById(id, false);
     require(visible(store), "店铺不存在或已暂停");
     // 与小程序及原云函数保持一致：店铺对象与商品数组位于同一响应层级。
-    return of("store", view.data(store),
+    return of("store", view.data(store).with("deliveryScope", delivery.scope(store)),
         "products", view.list(products.selectByStore(id, ProductStatus.ON.code(), MAX_LIST_SIZE)));
   }
 

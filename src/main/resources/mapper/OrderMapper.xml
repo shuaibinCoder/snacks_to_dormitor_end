@@ -10,6 +10,7 @@
     <result property="goodsAmount" column="goodsAmount"/><result property="deliveryFee" column="deliveryFee"/>
     <result property="totalAmount" column="totalAmount"/><result property="contactName" column="contactName"/>
     <result property="phone" column="phone"/><result property="location" column="location"/>
+    <result property="deliveryCampusId" column="deliveryCampusId"/><result property="deliveryBuildingId" column="deliveryBuildingId"/>
     <result property="deliveryMethod" column="deliveryMethod"/><result property="note" column="note"/>
     <result property="buyerNotificationGrantId" column="buyerNotificationGrantId"/>
     <result property="buyerNotificationAuthorized" column="buyerNotificationAuthorized"/>
@@ -19,7 +20,7 @@
     <result property="requestId" column="requestId"/><result property="requestHash" column="requestHash"/>
     <result property="createdAt" column="createdAt"/><result property="updatedAt" column="updatedAt"/>
   </resultMap>
-  <sql id="columns">`_id`, `orderNo`, `buyerOpenid`, `sellerOpenid`, `storeId`, `storeName`, `storeLogoEmoji`, `items`, `goodsAmount`, `deliveryFee`, `totalAmount`, `contactName`, `phone`, `location`, `deliveryMethod`, `note`, `buyerNotificationGrantId`, `buyerNotificationAuthorized`, `status`, `acceptDeadlineAt`, `statusHistory`, `requestId`, `requestHash`, `createdAt`, `updatedAt`</sql>
+  <sql id="columns">`_id`, `orderNo`, `buyerOpenid`, `sellerOpenid`, `storeId`, `storeName`, `storeLogoEmoji`, `items`, `goodsAmount`, `deliveryFee`, `totalAmount`, `contactName`, `phone`, `location`, `deliveryCampusId`, `deliveryBuildingId`, `deliveryMethod`, `note`, `buyerNotificationGrantId`, `buyerNotificationAuthorized`, `status`, `acceptDeadlineAt`, `statusHistory`, `requestId`, `requestHash`, `createdAt`, `updatedAt`</sql>
   <select id="selectById" resultMap="orderMap">
     SELECT <include refid="columns"/> FROM `orders` WHERE `_id`=#{id}<if test="lock"> FOR UPDATE</if>
   </select>
@@ -31,7 +32,7 @@
     INSERT INTO `orders` (<include refid="columns"/>) VALUES
     (#{id},#{orderNo},#{buyerOpenid},#{sellerOpenid},#{storeId},#{storeName},#{storeLogoEmoji},
      #{items,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{goodsAmount},#{deliveryFee},#{totalAmount},
-     #{contactName},#{phone},#{location},#{deliveryMethod},#{note},#{buyerNotificationGrantId},#{buyerNotificationAuthorized},
+     #{contactName},#{phone},#{location},#{deliveryCampusId,jdbcType=VARCHAR},#{deliveryBuildingId,jdbcType=VARCHAR},#{deliveryMethod},#{note},#{buyerNotificationGrantId},#{buyerNotificationAuthorized},
      #{status},#{acceptDeadlineAt},#{statusHistory,typeHandler=com.tencent.wxcloudrun.dao.DataListTypeHandler},#{requestId},#{requestHash},#{createdAt},#{updatedAt})
   </insert>
   <update id="completeCreation" parameterType="com.tencent.wxcloudrun.model.Order">

@@ -773,6 +773,8 @@ public final class SnacksConstants {
     SET_STORE_CAMPUS("SET_STORE_CAMPUS"),
     /** 设置首页附近校区推荐的运营开关。 */
     SET_CAMPUS_LOCATION_ENABLED("SET_CAMPUS_LOCATION_ENABLED"),
+    /** 新增或更名公开校区楼栋。 */
+    SAVE_CAMPUS_BUILDING("SAVE_CAMPUS_BUILDING"),
     /** 新增或修改平台成员。 */
     SAVE_PLATFORM_USER("SAVE_PLATFORM_USER"),
     /** 主动同步中文字典和字段说明。 */
@@ -809,7 +811,9 @@ public final class SnacksConstants {
     /** 通知模板。 */
     NOTIFICATION_TEMPLATE("NOTIFICATION_TEMPLATE"),
     /** 校区目录项。 */
-    CAMPUS("CAMPUS");
+    CAMPUS("CAMPUS"),
+    /** 公开校区楼栋。 */
+    CAMPUS_BUILDING("CAMPUS_BUILDING");
 
     private final String code;
 
@@ -882,6 +886,8 @@ public final class SnacksConstants {
     FORBIDDEN("FORBIDDEN"),
     /** 同一幂等键提交了不同内容。 */
     IDEMPOTENCY_CONFLICT("IDEMPOTENCY_CONFLICT"),
+    /** 收货校区或楼栋不在当前配送范围内；未创建订单。 */
+    DELIVERY_SCOPE_INVALID("DELIVERY_SCOPE_INVALID"),
     /** 唯一键或并发状态冲突。 */
     CONFLICT("CONFLICT"),
     /** 请求 JSON 或参数格式错误。 */
@@ -924,7 +930,7 @@ public final class SnacksConstants {
     }
   }
 
-  /** HTTP 协议支持的 50 个 action；code 必须与小程序调用保持一致。 */
+  /** HTTP 协议支持的 54 个 action；code 必须与小程序调用保持一致。 */
   public enum Action implements Coded {
     /** 初始化固定系统数据。 */
     INIT_COLLECTIONS("initCollections"),
@@ -964,6 +970,14 @@ public final class SnacksConstants {
     SAVE_CAMPUS("saveCampus"),
     /** 管理员补填或更正店铺校区。 */
     SET_STORE_CAMPUS("setStoreCampus"),
+    /** 查询指定校区楼栋目录。 */
+    LIST_CAMPUS_BUILDINGS("listCampusBuildings"),
+    /** 管理员新增或更名楼栋。 */
+    SAVE_CAMPUS_BUILDING("saveCampusBuilding"),
+    /** 查询店铺当前配送范围。 */
+    GET_STORE_DELIVERY("getStoreDelivery"),
+    /** 店主配置本栋、邻楼和自取交接点。 */
+    SAVE_STORE_DELIVERY("saveStoreDelivery"),
     /** 查询公开店铺详情。 */
     GET_STORE("getStore"),
     /** 查询本人店铺。 */
