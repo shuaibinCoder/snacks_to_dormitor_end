@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static com.tencent.wxcloudrun.dto.Data.*;
 
 class SnacksContractTest {
-  static final String[] ACTIONS = ("initCollections getMyIdentity submitMerchantApplication getMyMerchantApplication "
+  static final String[] ACTIONS = ("initCollections getMyIdentity getBuyerProfile saveBuyerNickname suggestBuyerNickname listBuyerAddresses saveBuyerAddress setDefaultBuyerAddress deleteBuyerAddress submitMerchantApplication getMyMerchantApplication "
       + "listMerchantApplications getMerchantApplicationDetail markApplicationContacted markApplicationContactFailed "
       + "requestMoreInformation setPaymentPending confirmOfflinePayment approveMerchantApplication "
       + "rejectMerchantApplication listStores listCampuses listCampusBuildings saveCampusBuilding getStoreDelivery saveStoreDelivery getCampusDiscovery setCampusLocationEnabled saveCampus setStoreCampus getStore getMyStore saveStore setStoreOpen listProducts getProduct "
@@ -50,15 +50,15 @@ class SnacksContractTest {
   }
 
   @Test
-  void all54ActionsHaveExplicitMappings() {
+  void allActionsHaveExplicitMappings() {
     IdentityService identity = mock(IdentityService.class);
     ApplicationService applications = mock(ApplicationService.class);
     CatalogService catalog = mock(CatalogService.class);
     OrderService orders = mock(OrderService.class);
     PlatformService platform = mock(PlatformService.class);
     NotificationService notices = mock(NotificationService.class);
-    SnacksService real = new SnacksService(identity, applications, catalog, orders, platform, notices, mock(CampusService.class), mock(DeliveryScopeService.class));
-    assertEquals(54, real.supportedActions().size());
+    SnacksService real = new SnacksService(identity, applications, catalog, orders, platform, notices, mock(CampusService.class), mock(DeliveryScopeService.class), mock(BuyerAccountService.class));
+    assertEquals(ACTIONS.length, real.supportedActions().size());
     assertEquals(new HashSet<>(Arrays.asList(ACTIONS)), real.supportedActions());
     for (String action : ACTIONS) {
       assertDoesNotThrow(() -> real.execute(
@@ -72,7 +72,7 @@ class SnacksContractTest {
   }
 
   @Test
-  void all54ActionsUseCompatibleEnvelopeAndGatewayIdentity() throws Exception {
+  void allActionsUseCompatibleEnvelopeAndGatewayIdentity() throws Exception {
     for (String action : ACTIONS) {
       when(service.execute(any(Data.class), eq("gateway-user")))
           .thenReturn(of("_id", "cr_test", "createdAt", 1234567890123L, "items", Arrays.asList(of("price", 123))));
@@ -82,7 +82,7 @@ class SnacksContractTest {
           .andExpect(jsonPath("$.data._id").value("cr_test"))
           .andExpect(jsonPath("$.data.items[0].price").value(123));
     }
-    verify(service, times(54)).execute(any(Data.class), eq("gateway-user"));
+    verify(service, times(ACTIONS.length)).execute(any(Data.class), eq("gateway-user"));
   }
 
   /** 使用真实 action、目录服务和实体转换，避免仅模拟响应外壳漏掉字段层级错误。 */
@@ -92,7 +92,7 @@ class SnacksContractTest {
     CatalogService catalog = new CatalogService(stores, products, mock(OrderMapper.class), identity,
         new EntityView(json, new Labels(json)), mock(DeliveryScopeService.class));
     SnacksService real = new SnacksService(identity, mock(ApplicationService.class), catalog,
-        mock(OrderService.class), mock(PlatformService.class), mock(NotificationService.class), mock(CampusService.class), mock(DeliveryScopeService.class));
+        mock(OrderService.class), mock(PlatformService.class), mock(NotificationService.class), mock(CampusService.class), mock(DeliveryScopeService.class), mock(BuyerAccountService.class));
     return MockMvcBuilders.standaloneSetup(new SnacksController(real, new WechatIdentityResolver("wx-test")))
         .setControllerAdvice(new SnacksExceptionHandler()).build();
   }

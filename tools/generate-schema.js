@@ -27,10 +27,14 @@ const specs = {
   notification_preferences: ['openid:k templateKey:k subscriptionRole:s lastPermission:s grantedCount:n lastGrantId:k lastScene:s', ['UNIQUE(openid,templateKey,subscriptionRole)']],
   notification_grants: ['openid:k templateKey:k subscriptionRole:s scene:s status:s boundBizType:s boundBizId:k consumedAt:n', ['INDEX(openid,status,createdAt)']],
   notification_templates: ['key:k keyLabel:s description:t policyVersion:s policyVersionLabel:s templateId:s enabled:b miniprogramState:s buyerOrderPushStage:s fields:j', ['UNIQUE(key)']],
-  campus_buildings: ['campusId:k name:s', ['UNIQUE uk_campus_buildings_name(campusId,name)']]
+  campus_buildings: ['campusId:k name:s', ['UNIQUE uk_campus_buildings_name(campusId,name)']],
+  buyer_profiles: ['openid:k nickname:a defaultNickname:a welcomeSeen:b', ['UNIQUE uk_buyer_profiles_openid(openid)']],
+  buyer_addresses: ['ownerOpenid:k deliveryCampusId:k deliveryBuildingId:k location:h contactName:h phone:p isDefault:b', ['INDEX idx_buyer_addresses_owner(ownerOpenid,isDefault,createdAt)']]
 }
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
+  buyer_profiles: '同一微信账号跨设备使用的昵称与首次引导状态，不参与权限判定。',
+  buyer_addresses: '仅本人可管理的常用宿舍地址；订单另存履约快照。',
   platform_users: '平台运营、管理员和超级管理员授权。',
   platform_feature_flags: '平台统一维护的功能开关；无记录则按业务默认关闭。',
   campus_buildings: '平台维护的校区公开楼栋目录，不记录学生所在房间。',
@@ -42,16 +46,27 @@ const tableComments = {
   orders: '零食订单、商品快照、状态历史和下单幂等信息。',
   audit_logs: '平台管理操作的不可变审计快照。',
   system_dictionaries: '状态和角色等固定编码的中文字典。',
-  system_collection_schemas: '18 张 MySQL 业务表的字段中文说明。',
+  system_collection_schemas: 'MySQL 业务表的字段中文说明。',
   notifications: '用户站内消息及微信投递业务上下文。',
   notification_deliveries: '站内和微信通道的投递状态与错误诊断。',
   notification_preferences: '用户、模板和订阅身份组合的授权汇总。',
   notification_grants: '微信一次性订阅授权的绑定、领取和消费状态。',
   notification_templates: '统一订阅消息模板及买家通知策略。'
 }
-const types = { c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
+const types = { a: "VARCHAR(24) NOT NULL DEFAULT ''", h: "VARCHAR(100) NOT NULL DEFAULT ''", p: "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",  c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
+  'buyer_profiles.openid': { label: '所属微信 OpenID', description: '由云托管认证身份确定；每个微信账号一条资料。' },
+  'buyer_profiles.nickname': { label: '当前昵称', description: '本人设置的昵称或者后端分配的默认昵称；不对商家公开。' },
+  'buyer_profiles.defaultNickname': { label: '后端分配的默认昵称', description: '首次建立资料时分配；用户留空保存时恢复此昵称。' },
+  'buyer_profiles.welcomeSeen': { label: '首次昵称引导已处理', description: '0 表示尚未展示，1 表示已展示或主动设置；换设备不重复展示。' },
+  'buyer_addresses.ownerOpenid': { label: '地址所有人 OpenID', description: '由云托管认证身份确定，不接受客户端替换。' },
+  'buyer_addresses.deliveryCampusId': { label: '收货校区 ID', description: '关联 campuses；不影响首页浏览校区。' },
+  'buyer_addresses.deliveryBuildingId': { label: '收货楼栋 ID', description: '关联同一校区的 campus_buildings，结算仍须核对店铺配送范围。' },
+  'buyer_addresses.location': { label: '楼层或交接点', description: '本人保存的收货交接信息；新订单另存快照。' },
+  'buyer_addresses.contactName': { label: '收货联系人', description: '仅供订单履约使用，与个人昵称独立。' },
+  'buyer_addresses.phone': { label: '收货联系电话', description: '本人填写的 11 位联络号码，用于订单配送。' },
+  'buyer_addresses.isDefault': { label: '是否默认地址', description: '0 为非默认，1 为默认；同一账号由事务保持最多一条。' },
   'campus_buildings.campusId': { label: '楼栋所属校区 ID', description: '关联 campuses 表；并入唯一键，不允许将楼栋迁到其他校区。' },
   'campus_buildings.name': { label: '宿舍楼栋名称', description: '学校公开的楼栋名称；在同一校区内唯一。' },
   'stores.baseBuildingId': { label: '店铺所在楼栋', description: '校区楼栋目录 ID；空表示暂未设置，不接受新订单。' },
@@ -87,7 +102,7 @@ const extraFields = {
   'system_dictionaries.description': { label: '字典说明', description: '字典编码的业务用途和适用范围。' },
   'system_dictionaries.items': { label: '字典项', description: '字典项 JSON 数组，每项包含 code、label 和 description。' },
   'system_dictionaries.version': { label: '资源版本', description: '开发期字典资源版本，由初始化服务维护。' },
-  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 18 张 MySQL 业务表之一，全表唯一。' },
+  'system_collection_schemas.collection': { label: '业务表名', description: '保留原集合字段名，实际为 MySQL 业务表名，全表唯一。' },
   'system_collection_schemas.name': { label: '业务表名称', description: '业务表用途的中文展示名称。' },
   'system_collection_schemas.description': { label: '业务表说明', description: '业务表的数据内容和使用边界。' },
   'system_collection_schemas.fields': { label: '字段说明', description: '字段名、中文标签、SQL 类型、枚举及用途组成的 JSON 数组。' },
@@ -130,7 +145,7 @@ function indexSql(index, i) {
   return `${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`${name}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`
 }
 const notes = [
-  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、服务校区及配送楼栋结构）。',
+  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、校区楼栋、买家资料和地址簿结构）。',
   '-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。',
   '-- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。',
   '-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。'
@@ -166,7 +181,7 @@ dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授�
 const schemas = entries.map(t => ({
   _id: t.name,
   collection: t.name,
-  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关', campus_buildings: '校区楼栋' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
+  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关', campus_buildings: '校区楼栋', buyer_profiles: '买家资料', buyer_addresses: '常用收货地址' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
   description: tableComments[t.name],
   version: 'cloudrun-v1',
   fields: Object.entries(t.columns).map(([field, type]) => fieldMeta(t.name, field, type))
@@ -179,4 +194,4 @@ function write(file, content) {
 if (!process.argv.includes('--resources-only')) write('src/main/resources/db/migration/V1__snacks_business.sql', sql)
 write('src/main/resources/snacks/dictionaries.json', JSON.stringify(dictionaries, null, 2) + '\n')
 write('src/main/resources/snacks/schemas.json', JSON.stringify(schemas, null, 2) + '\n')
-console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的 18 张业务表及字典资源；原云函数未修改。')
+console.log(process.argv.includes('--resources-only') ? '已更新字典和字段说明，表结构与原云函数未修改。' : '已生成带表和字段 COMMENT 的业务表及字典资源；原云函数未修改。')

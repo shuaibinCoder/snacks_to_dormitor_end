@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tencent.wxcloudrun.dao.BuyerProfileMapper">
+  <resultMap id="profileMap" type="com.tencent.wxcloudrun.model.BuyerProfile">
+    <id property="id" column="_id"/>
+    <result property="openid" column="openid"/>
+    <result property="nickname" column="nickname"/>
+    <result property="defaultNickname" column="defaultNickname"/>
+    <result property="welcomeSeen" column="welcomeSeen"/>
+    <result property="createdAt" column="createdAt"/>
+    <result property="updatedAt" column="updatedAt"/>
+  </resultMap>
+  <sql id="columns">`_id`, `openid`, `nickname`, `defaultNickname`, `welcomeSeen`, `createdAt`, `updatedAt`</sql>
+  <select id="selectByOpenid" resultMap="profileMap">
+    SELECT <include refid="columns"/> FROM `buyer_profiles` WHERE `openid` = #{openid}
+  </select>
+  <insert id="insert">
+    INSERT INTO `buyer_profiles` (<include refid="columns"/>)
+    VALUES (#{id}, #{openid}, #{nickname}, #{defaultNickname}, #{welcomeSeen}, #{createdAt}, #{updatedAt})
+  </insert>
+  <update id="updateNickname">
+    UPDATE `buyer_profiles` SET `nickname` = #{nickname}, `welcomeSeen` = #{welcomeSeen}, `updatedAt` = #{updatedAt}
+    WHERE `openid` = #{openid}
+  </update>
+</mapper>

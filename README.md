@@ -23,6 +23,13 @@
 - `listCampusBuildings` 返回公开目录；`saveCampusBuilding` 仅管理员可用并记录中文审计。`getStoreDelivery` 返回当前公开店铺配送范围，`saveStoreDelivery` 仅店主可更改。平台改店铺校区会清空所属旧校区的配送设置，不改变订单地址快照。
 - 下单同事务校验店铺和楼栋，超范围响应 `DELIVERY_SCOPE_INVALID`，不写订单、不扣库存、不发送新单提醒。已创建订单仍可按原请求重试；地址文字为当时校区、楼栋和交付点的快照。
 
+## 买家昵称和常用收货地址
+
+- **存量库**：备份后确认已完成 V5，执行 [V6 增量 SQL](sql/upgrade/V6__buyer_account_storage.sql)，只新建 `buyer_profiles`、`buyer_addresses` 和更新字段说明注释。**空库**：只执行最新版 V1。应用默认不自动迁移。发布顺序：数据库 → Java 云托管 → 小程序。
+- `getBuyerProfile` 首次按可信微信 OpenID 建档，分配默认昵称并按需标记首次引导；仅新档可沿用旧客户端昵称。`saveBuyerNickname` 保存昵称，`suggestBuyerNickname` 只生成候选。昵称不参与角色判断、不写入订单联系人。
+- `listBuyerAddresses`、`saveBuyerAddress`、`setDefaultBuyerAddress`、`deleteBuyerAddress` 只访问当前 OpenID 名下地址。不信任请求体的归属、默认状态或楼栋标签；校验真实校区与楼栋、联系人、电话。每个账号最多 20 条，默认项变更和删除在同一用户事务内执行。常用地址不覆盖历史订单。
+- 本次没有上传旧云函数，不需创建旧云数据库集合，也不改商品云存储。已有账号、订单角色和历史地址不做自动回填。
+
 ## V1.1：未接单订单自动关闭
 
 - **空的新库**只执行一次 [V1 初始化 SQL](src/main/resources/db/migration/V1__snacks_business.sql)，已包含接单截止字段及扫描索引，不执行 V2。
@@ -98,7 +105,7 @@
     │   ├── dao                     每表 Mapper 接口和 Jackson TypeHandler
     │   └── config                  身份解析、异常和运行配置
     └── main/resources
-        ├── mapper                  15 组实体对应的 Mapper XML/resultMap
+        ├── mapper                  业务实体对应的 Mapper XML/resultMap
         ├── db/migration            V1 业务建表脚本（新库一次执行，默认不自动执行）
         └── snacks                  中文字典与字段说明资源
 ~~~
@@ -114,13 +121,13 @@
 
 失败响应为 `{ "success": false, "message": "中文提示", "code": "错误码" }`。业务错误一般保留 HTTP 200；身份失败为 401/403，并发或幂等冲突为 409，内部异常为 500 且不暴露 SQL 或堆栈。未知 action 为 `UNKNOWN_ACTION`。
 
-- `SnacksService` 显式注册身份、申请审批、收款、店铺、商品、订单、平台管理、字典和通知共 54 个 action。按 controller / dto / service / dao / model / config 分层。
+- `SnacksService` 显式注册身份、买家资料、申请审批、收款、店铺、商品、订单、平台管理、字典和通知 action。按 controller / dto / service / dao / model / config 分层。
 - 保留 `_id`、camelCase、中文标签、毫秒时间戳及原数组、`null`、`true` 响应语义；金额为整数分，业务日按 `Asia/Shanghai` 计算。
 - `createOrder` 要求 `order.requestId`（8–64 位字母、数字、下划线或连字符）。同一买家同一键和内容返回原订单；内容变化返回 `IDEMPOTENCY_CONFLICT`，不自动重试。
 - 下单以服务端价格计价，合并商品并锁定库存；订单、库存和本单授权绑定同事务。取消/拒单回库存及完成计销量只执行一次。
 - 编辑已有商品必须带加载时的 `product.version`，库存或资料变化会推进版本，过期保存需刷新。业务 ID 使用 `cr_` 前缀，不能当成旧云数据库 ID。
-- 18 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
-- 18 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
+- 20 张业务表分别使用“强类型实体 + Mapper 接口 + 同名 XML/resultMap”。动态 `Data` 只保留在 HTTP 输入输出和 JSON 快照边界；`EntityView` 统一恢复 `_id`、camelCase 和中文标签。XML 固定表名、列名、过滤、排序和限制，参数均使用 `#{}`，不存在跨表通用 Mapper 或客户端 SQL 片段。
+- 20 张表和 JSON 字段说明见 `src/main/resources/snacks/schemas.json`。`tools/generate-schema.js` 是开发期工具，不在 Java 运行时执行；只更新字典及字段说明时使用 `--resources-only`。变更表结构时同步更新新库的 V1 与 `sql/upgrade/` 中给存量库的增量脚本。
 
 ## 首位超级管理员初始化（仅测试库）
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tencent.wxcloudrun.dao.BuyerAddressMapper">
+  <resultMap id="addressMap" type="com.tencent.wxcloudrun.model.BuyerAddress">
+    <id property="id" column="_id"/>
+    <result property="ownerOpenid" column="ownerOpenid"/>
+    <result property="deliveryCampusId" column="deliveryCampusId"/>
+    <result property="deliveryBuildingId" column="deliveryBuildingId"/>
+    <result property="location" column="location"/>
+    <result property="contactName" column="contactName"/>
+    <result property="phone" column="phone"/>
+    <result property="defaultAddress" column="isDefault"/>
+    <result property="createdAt" column="createdAt"/>
+    <result property="updatedAt" column="updatedAt"/>
+    <result property="label" column="label"/>
+  </resultMap>
+  <select id="selectByOwner" resultMap="addressMap">
+    SELECT a.*, COALESCE(CONCAT(c.`schoolName`, ' · ', c.`campusName`, ' · ', b.`name`), '楼栋已变更，请编辑地址') AS `label`
+    FROM `buyer_addresses` a
+    LEFT JOIN `campuses` c ON c.`_id` = a.`deliveryCampusId`
+    LEFT JOIN `campus_buildings` b ON b.`_id` = a.`deliveryBuildingId` AND b.`campusId` = c.`_id`
+    WHERE a.`ownerOpenid` = #{openid}
+    ORDER BY a.`isDefault` DESC, a.`createdAt`, a.`_id`
+  </select>
+  <insert id="insert">
+    INSERT INTO `buyer_addresses` (`_id`, `ownerOpenid`, `deliveryCampusId`, `deliveryBuildingId`, `location`,
+      `contactName`, `phone`, `isDefault`, `createdAt`, `updatedAt`)
+    VALUES (#{id}, #{ownerOpenid}, #{deliveryCampusId}, #{deliveryBuildingId}, #{location},
+      #{contactName}, #{phone}, #{defaultAddress}, #{createdAt}, #{updatedAt})
+  </insert>
+  <update id="update">
+    UPDATE `buyer_addresses` SET `deliveryCampusId` = #{deliveryCampusId}, `deliveryBuildingId` = #{deliveryBuildingId},
+      `location` = #{location}, `contactName` = #{contactName}, `phone` = #{phone}, `updatedAt` = #{updatedAt}
+    WHERE `ownerOpenid` = #{ownerOpenid} AND `_id` = #{id}
+  </update>
+  <delete id="deleteOwned">
+    DELETE FROM `buyer_addresses` WHERE `ownerOpenid` = #{openid} AND `_id` = #{id}
+  </delete>
+  <update id="setDefault">
+    UPDATE `buyer_addresses` SET `isDefault` = (`_id` = #{id}), `updatedAt` = #{updatedAt}
+    WHERE `ownerOpenid` = #{openid} AND `isDefault` != (`_id` = #{id})
+  </update>
+</mapper>

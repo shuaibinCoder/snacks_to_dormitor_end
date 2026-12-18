@@ -13,12 +13,20 @@ public class SnacksService {
   private final IdentityService identity;
   private final Map<String, BiFunction<Data, String, Object>> actions = new LinkedHashMap<>();
 
-  /** 显式注册 54 个 action，避免根据客户端字符串反射调用任意服务方法。 */
+  /** 显式注册 action，避免根据客户端字符串反射调用任意服务方法。 */
   public SnacksService(IdentityService identity, ApplicationService applications, CatalogService catalog,
-      OrderService orders, PlatformService platform, NotificationService notices, CampusService campuses, DeliveryScopeService delivery) {
+      OrderService orders, PlatformService platform, NotificationService notices, CampusService campuses, DeliveryScopeService delivery,
+      BuyerAccountService buyers) {
     this.identity = identity;
     register(Action.INIT_COLLECTIONS, (e, u) -> true);
     register(Action.GET_MY_IDENTITY, (e, u) -> identity.identity(u, identity.ensure(u)));
+    register(Action.GET_BUYER_PROFILE, buyers::profile);
+    register(Action.SAVE_BUYER_NICKNAME, buyers::saveNickname);
+    register(Action.SUGGEST_BUYER_NICKNAME, buyers::suggestNickname);
+    register(Action.LIST_BUYER_ADDRESSES, buyers::listAddresses);
+    register(Action.SAVE_BUYER_ADDRESS, buyers::saveAddress);
+    register(Action.SET_DEFAULT_BUYER_ADDRESS, buyers::setDefaultAddress);
+    register(Action.DELETE_BUYER_ADDRESS, buyers::deleteAddress);
     register(Action.SUBMIT_MERCHANT_APPLICATION, applications::submit);
     register(Action.GET_MY_MERCHANT_APPLICATION,
         (e, u) -> identity.publicApplication(identity.latestApplication(u)));

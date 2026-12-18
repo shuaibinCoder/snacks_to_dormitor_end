@@ -1036,7 +1036,7 @@
     "_id": "system_collection_schemas",
     "collection": "system_collection_schemas",
     "name": "system_collection_schemas",
-    "description": "18 张 MySQL 业务表的字段中文说明。",
+    "description": "MySQL 业务表的字段中文说明。",
     "version": "cloudrun-v1",
     "fields": [
       {
@@ -1049,7 +1049,7 @@
         "field": "collection",
         "label": "业务表名",
         "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
-        "description": "保留原集合字段名，实际为 18 张 MySQL 业务表之一，全表唯一。"
+        "description": "保留原集合字段名，实际为 MySQL 业务表名，全表唯一。"
       },
       {
         "field": "name",
@@ -1603,6 +1603,126 @@
         "label": "宿舍楼栋名称",
         "type": "VARCHAR(255) NOT NULL DEFAULT ''",
         "description": "学校公开的楼栋名称；在同一校区内唯一。"
+      },
+      {
+        "field": "createdAt",
+        "label": "创建时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录创建时间的 Unix 毫秒值，由服务端写入。"
+      },
+      {
+        "field": "updatedAt",
+        "label": "更新时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录最后更新时间的 Unix 毫秒值，由服务端写入。"
+      }
+    ]
+  },
+  {
+    "_id": "buyer_profiles",
+    "collection": "buyer_profiles",
+    "name": "买家资料",
+    "description": "同一微信账号跨设备使用的昵称与首次引导状态，不参与权限判定。",
+    "version": "cloudrun-v1",
+    "fields": [
+      {
+        "field": "_id",
+        "label": "记录 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。"
+      },
+      {
+        "field": "openid",
+        "label": "所属微信 OpenID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "由云托管认证身份确定；每个微信账号一条资料。"
+      },
+      {
+        "field": "nickname",
+        "label": "当前昵称",
+        "type": "VARCHAR(24) NOT NULL DEFAULT ''",
+        "description": "本人设置的昵称或者后端分配的默认昵称；不对商家公开。"
+      },
+      {
+        "field": "defaultNickname",
+        "label": "后端分配的默认昵称",
+        "type": "VARCHAR(24) NOT NULL DEFAULT ''",
+        "description": "首次建立资料时分配；用户留空保存时恢复此昵称。"
+      },
+      {
+        "field": "welcomeSeen",
+        "label": "首次昵称引导已处理",
+        "type": "TINYINT NOT NULL DEFAULT 0",
+        "description": "0 表示尚未展示，1 表示已展示或主动设置；换设备不重复展示。"
+      },
+      {
+        "field": "createdAt",
+        "label": "创建时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录创建时间的 Unix 毫秒值，由服务端写入。"
+      },
+      {
+        "field": "updatedAt",
+        "label": "更新时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录最后更新时间的 Unix 毫秒值，由服务端写入。"
+      }
+    ]
+  },
+  {
+    "_id": "buyer_addresses",
+    "collection": "buyer_addresses",
+    "name": "常用收货地址",
+    "description": "仅本人可管理的常用宿舍地址；订单另存履约快照。",
+    "version": "cloudrun-v1",
+    "fields": [
+      {
+        "field": "_id",
+        "label": "记录 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。"
+      },
+      {
+        "field": "ownerOpenid",
+        "label": "地址所有人 OpenID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "由云托管认证身份确定，不接受客户端替换。"
+      },
+      {
+        "field": "deliveryCampusId",
+        "label": "收货校区 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "关联 campuses；不影响首页浏览校区。"
+      },
+      {
+        "field": "deliveryBuildingId",
+        "label": "收货楼栋 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "关联同一校区的 campus_buildings，结算仍须核对店铺配送范围。"
+      },
+      {
+        "field": "location",
+        "label": "楼层或交接点",
+        "type": "VARCHAR(100) NOT NULL DEFAULT ''",
+        "description": "本人保存的收货交接信息；新订单另存快照。"
+      },
+      {
+        "field": "contactName",
+        "label": "收货联系人",
+        "type": "VARCHAR(100) NOT NULL DEFAULT ''",
+        "description": "仅供订单履约使用，与个人昵称独立。"
+      },
+      {
+        "field": "phone",
+        "label": "收货联系电话",
+        "type": "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "本人填写的 11 位联络号码，用于订单配送。"
+      },
+      {
+        "field": "isDefault",
+        "label": "是否默认地址",
+        "type": "TINYINT NOT NULL DEFAULT 0",
+        "description": "0 为非默认，1 为默认；同一账号由事务保持最多一条。"
       },
       {
         "field": "createdAt",

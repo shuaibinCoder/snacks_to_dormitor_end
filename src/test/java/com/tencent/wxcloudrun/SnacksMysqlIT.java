@@ -139,7 +139,7 @@ class SnacksMysqlIT {
 
   @Test
   void migrationJsonContractsAndAtomicApproval() {
-    assertEquals(18, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
+    assertEquals(20, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
     assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class) >= 1);
     Data identity = object("getMyIdentity", seller, new Data());
     assertTrue(identity.array("roles").contains("MERCHANT_OWNER"));
@@ -158,6 +158,64 @@ class SnacksMysqlIT {
     assertEquals(true, call("initCollections", buyer, new Data()));
     assertNull(users.selectByOpenid("never-created", false));
     call("syncChineseDescriptions", admin, new Data());
+  }
+
+  @Test
+  void buyerProfileInitializesOnceAndNeverOverwritesCloudWithOldDevice() throws Exception {
+    ExecutorService devices = Executors.newFixedThreadPool(2);
+    try {
+      Callable<Data> firstOpen = () -> object("getBuyerProfile", buyer, of("claimWelcome", true));
+      Future<Data> a = devices.submit(firstOpen);
+      Future<Data> b = devices.submit(firstOpen);
+      Data one = a.get(10, TimeUnit.SECONDS), two = b.get(10, TimeUnit.SECONDS);
+      assertFalse(one.text("nickname").isEmpty());
+      assertEquals(one.text("nickname"), two.text("nickname"));
+      assertNotEquals(one.flag("showWelcome"), two.flag("showWelcome"));
+      assertEquals(1, count("SELECT COUNT(*) FROM buyer_profiles WHERE openid=?", buyer));
+      assertFalse(one.containsKey("openid"));
+      String assigned = one.text("defaultNickname");
+      object("saveBuyerNickname", buyer, of("nickname", "夜宵小布丁🍪", "openid", seller));
+      Data otherDevice = object("getBuyerProfile", buyer,
+          of("claimWelcome", true, "legacyProfile", of("nickname", "旧名", "welcomeSeen", true)));
+      assertEquals("夜宵小布丁🍪", otherDevice.text("nickname"));
+      assertFalse(otherDevice.flag("showWelcome"));
+      assertEquals(assigned, object("saveBuyerNickname", buyer, of("nickname", "  ")).text("nickname"));
+      assertThrows(BusinessException.class, () -> call("saveBuyerNickname", buyer, of("nickname", "长".repeat(25))));
+      Data imported = object("getBuyerProfile", seller,
+          of("claimWelcome", true, "legacyProfile", of("nickname", "旧版商家昵称", "welcomeSeen", true)));
+      assertEquals("旧版商家昵称", imported.text("nickname"));
+      assertFalse(imported.flag("showWelcome"));
+      assertTrue(object("getMyIdentity", seller, new Data()).array("roles").contains("MERCHANT_OWNER"));
+    } finally { devices.shutdownNow(); }
+  }
+
+  @Test
+  void buyerAddressesAreOwnerScopedAndChangesDoNotRewriteOrderSnapshot() {
+    Data payload = of("deliveryCampusId", campusId, "deliveryBuildingId", buildingId,
+        "location", "101门口", "contactName", "测试同学", "phone", "13800000000", "label", "伪造标签", "ownerOpenid", seller);
+    Data first = object("saveBuyerAddress", buyer, of("address", payload, "openid", seller));
+    assertFalse(first.containsKey("ownerOpenid"));
+    assertTrue(first.text("label").endsWith("东校区 · 1号楼"));
+    assertEquals(first.text("id"), object("saveBuyerAddress", buyer, of("address", payload)).text("id"));
+    assertEquals(first.text("id"), object("listBuyerAddresses", buyer, new Data()).text("defaultId"));
+    assertTrue(object("listBuyerAddresses", admin, of("openid", buyer)).array("addresses").isEmpty());
+    for (String action : List.of("deleteBuyerAddress", "setDefaultBuyerAddress", "saveBuyerAddress")) {
+      assertThrows(BusinessException.class, () -> call(action, seller, of("addressId", first.text("id"), "address", payload)));
+    }
+    String west = object("saveCampus", admin, of("campus", of("schoolName", "另一个学校" + id(), "campusName", "西校区"))).text("_id");
+    assertThrows(BusinessException.class, () -> call("saveBuyerAddress", buyer,
+        of("address", new Data(payload).with("deliveryCampusId", west))));
+    assertThrows(BusinessException.class, () -> call("saveBuyerAddress", buyer,
+        of("address", new Data(payload).with("phone", "123"))));
+    Data order = create(buyer, "checkout_addr_snapshot_1", 1);
+    String second = object("saveBuyerAddress", buyer, of("address", new Data(payload).with("location", "楼梯口"))).text("id");
+    assertEquals(second, object("setDefaultBuyerAddress", buyer, of("addressId", second)).text("defaultId"));
+    object("saveBuyerAddress", buyer, of("addressId", first.text("id"), "address", new Data(payload).with("location", "别的交接点")));
+    assertEquals(first.text("id"), object("deleteBuyerAddress", buyer, of("addressId", second)).text("defaultId"));
+    assertTrue(object("deleteBuyerAddress", buyer, of("addressId", first.text("id"))).array("addresses").isEmpty());
+    Data snapshot = object("getOrder", buyer, of("orderId", order.text("_id")));
+    assertTrue(snapshot.text("location").endsWith("101门口"));
+    assertEquals("测试同学", snapshot.text("contactName"));
   }
 
   @SuppressWarnings("unchecked")

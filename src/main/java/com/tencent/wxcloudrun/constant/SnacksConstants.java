@@ -930,12 +930,23 @@ public final class SnacksConstants {
     }
   }
 
-  /** HTTP 协议支持的 54 个 action；code 必须与小程序调用保持一致。 */
+  /** HTTP 协议支持的 action；code 必须与小程序调用保持一致。 */
   public enum Action implements Coded {
     /** 初始化固定系统数据。 */
     INIT_COLLECTIONS("initCollections"),
     /** 查询当前用户身份和权限。 */
     GET_MY_IDENTITY("getMyIdentity"),
+    /** 查询、首次初始化本人昵称。 */
+    GET_BUYER_PROFILE("getBuyerProfile"),
+    /** 保存本人昵称，留空使用服务端分配的默认名。 */
+    SAVE_BUYER_NICKNAME("saveBuyerNickname"),
+    /** 生成候选昵称，不写入资料。 */
+    SUGGEST_BUYER_NICKNAME("suggestBuyerNickname"),
+    /** 管理本人常用收货地址。 */
+    LIST_BUYER_ADDRESSES("listBuyerAddresses"),
+    SAVE_BUYER_ADDRESS("saveBuyerAddress"),
+    SET_DEFAULT_BUYER_ADDRESS("setDefaultBuyerAddress"),
+    DELETE_BUYER_ADDRESS("deleteBuyerAddress"),
     /** 提交或重新提交入驻申请。 */
     SUBMIT_MERCHANT_APPLICATION("submitMerchantApplication"),
     /** 查询本人入驻申请。 */
