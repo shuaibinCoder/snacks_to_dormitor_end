@@ -139,7 +139,7 @@ class SnacksMysqlIT {
 
   @Test
   void migrationJsonContractsAndAtomicApproval() {
-    assertEquals(20, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
+    assertEquals(21, ((List<?>) call("listCollectionSchemas", admin, new Data())).size());
     assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class) >= 1);
     Data identity = object("getMyIdentity", seller, new Data());
     assertTrue(identity.array("roles").contains("MERCHANT_OWNER"));
@@ -216,6 +216,81 @@ class SnacksMysqlIT {
     Data snapshot = object("getOrder", buyer, of("orderId", order.text("_id")));
     assertTrue(snapshot.text("location").endsWith("101门口"));
     assertEquals("测试同学", snapshot.text("contactName"));
+  }
+
+  @Test
+  void nearbyRecommendationsOnlyReturnOpenConfiguredStoresWithStockInMatchedCampus() {
+    Data nearby = of("campusIds", List.of(campusId));
+    List<Data> recommended = list("listNearbyAvailableStores", buyer, nearby);
+    assertEquals(List.of(storeId), recommended.stream().map(row -> row.text("_id")).collect(java.util.stream.Collectors.toList()));
+    assertFalse(recommended.get(0).containsKey("ownerOpenid"));
+    assertTrue(list("listNearbyAvailableStores", buyer, of("campusIds", List.of("remote"))).isEmpty());
+    assertTrue(list("listNearbyAvailableStores", buyer, new Data()).isEmpty());
+    assertThrows(BusinessException.class, () -> call("listNearbyAvailableStores", buyer, of("campusIds", List.of(12))));
+    object("setStoreOpen", seller, of("storeId", storeId, "isOpen", false));
+    assertTrue(list("listNearbyAvailableStores", buyer, nearby).isEmpty());
+    object("setStoreOpen", seller, of("storeId", storeId, "isOpen", true));
+    jdbc.update("UPDATE stores SET deliveryBuildingIds=JSON_ARRAY() WHERE _id=?", storeId);
+    assertTrue(list("listNearbyAvailableStores", buyer, nearby).isEmpty());
+    saveDelivery(buildingId, List.of(), "");
+    jdbc.update("UPDATE products SET stock=0 WHERE _id=?", productId);
+    assertTrue(list("listNearbyAvailableStores", buyer, nearby).isEmpty());
+    jdbc.update("UPDATE products SET stock=1, status='OFF' WHERE _id=?", productId);
+    assertTrue(list("listNearbyAvailableStores", buyer, nearby).isEmpty());
+  }
+
+  @Test
+  void deliveryPhotoIsOptionalPrivateAndSavedAtomicallyWithTheStatus() throws Exception {
+    String id = create(buyer, "checkout-with-photo", 1).text("_id");
+    Data change = of("orderId", id, "status", "DELIVERED", "deliveryPhotoBase64", deliveryJpeg(24));
+    assertThrows(BusinessException.class, () -> call("updateOrderStatus", seller, change));
+    status(id, seller, "ACCEPTED");
+    status(id, seller, "DELIVERING");
+    assertThrows(BusinessException.class, () -> call("updateOrderStatus", buyer, change));
+    assertThrows(BusinessException.class, () -> call("updateOrderStatus", seller, new Data(change).with("deliveryPhotoBase64", "not-jpeg")));
+    assertThrows(BusinessException.class, () -> call("updateOrderStatus", seller, new Data(change).with("deliveryPhotoBase64", deliveryJpeg(1025))));
+    assertEquals("DELIVERING", object("getOrder", buyer, of("orderId", id)).text("status"));
+    assertEquals(0, count("SELECT COUNT(*) FROM order_delivery_photos WHERE orderId=?", id));
+    assertTrue(object("updateOrderStatus", seller, change).flag("hasDeliveryPhoto"));
+    assertTrue(object("getOrder", buyer, of("orderId", id)).flag("hasDeliveryPhoto"));
+    assertFalse(object("getOrder", admin, of("orderId", id)).flag("hasDeliveryPhoto"));
+    assertFalse(list("listOrders", buyer, new Data()).stream().anyMatch(row -> row.containsKey("hasDeliveryPhoto") || row.containsKey("imageBase64")));
+    assertThrows(BusinessException.class, () -> call("getOrderDeliveryPhoto", admin, of("orderId", id, "openid", buyer)));
+    Data result = object("getOrderDeliveryPhoto", buyer, of("orderId", id));
+    byte[] bytes = Base64.getDecoder().decode(result.text("imageBase64"));
+    assertEquals(24, javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes)).getWidth());
+    assertFalse(new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains("private-metadata"));
+    assertEquals(result, object("getOrderDeliveryPhoto", seller, of("orderId", id)));
+    assertThrows(BusinessException.class, () -> call("updateOrderStatus", seller, change));
+    assertEquals(1, count("SELECT COUNT(*) FROM order_delivery_photos WHERE orderId=?", id));
+    status(id, buyer, "COMPLETED");
+    assertTrue(object("getOrder", buyer, of("orderId", id)).flag("hasDeliveryPhoto"));
+
+    String without = create(buyer, "checkout-without-photo", 1).text("_id");
+    status(without, seller, "ACCEPTED");
+    status(without, seller, "DELIVERING");
+    jdbc.execute("CREATE TRIGGER fail_delivery_photo BEFORE INSERT ON order_delivery_photos FOR EACH ROW "
+        + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='测试写图失败'");
+    try {
+      assertThrows(RuntimeException.class, () -> call("updateOrderStatus", seller, new Data(change).with("orderId", without)));
+      assertEquals("DELIVERING", object("getOrder", buyer, of("orderId", without)).text("status"));
+      assertEquals(0, count("SELECT COUNT(*) FROM order_delivery_photos WHERE orderId=?", without));
+    } finally { jdbc.execute("DROP TRIGGER fail_delivery_photo"); }
+    assertFalse(status(without, seller, "DELIVERED").flag("hasDeliveryPhoto"));
+  }
+
+  private String deliveryJpeg(int width) throws java.io.IOException {
+    java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(image, "jpeg", out);
+    byte[] source = out.toByteArray();
+    byte[] marker = "private-metadata".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    out.reset();
+    out.write(source, 0, 2);
+    out.write(new byte[]{(byte) 255, (byte) 254, 0, (byte) (marker.length + 2)});
+    out.write(marker);
+    out.write(source, 2, source.length - 2);
+    return Base64.getEncoder().encodeToString(out.toByteArray());
   }
 
   @SuppressWarnings("unchecked")

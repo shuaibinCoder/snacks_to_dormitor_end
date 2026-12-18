@@ -1,4 +1,4 @@
--- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、校区楼栋、买家资料和地址簿结构）。
+-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、校区楼栋、买家资料、地址簿及送达照片结构）。
 -- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。
 -- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。
 -- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。
@@ -346,3 +346,12 @@ CREATE TABLE `buyer_addresses` (
   `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
   KEY `idx_buyer_addresses_owner` (`ownerOpenid`, `isDefault`, `createdAt`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仅本人可管理的常用宿舍地址；订单另存履约快照。';
+
+CREATE TABLE `order_delivery_photos` (
+  `_id` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT 'Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。' PRIMARY KEY,
+  `orderId` VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '关联 orders；同一订单最多一张，不在订单列表返回。',
+  `image` MEDIUMBLOB NOT NULL COMMENT '后端校验并重新编码的 JPEG 二进制，最大 160 KiB；不存储拍摄元数据。',
+  `createdAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录创建时间的 Unix 毫秒值，由服务端写入。',
+  `updatedAt` BIGINT NOT NULL DEFAULT 0 COMMENT '记录最后更新时间的 Unix 毫秒值，由服务端写入。',
+  UNIQUE KEY `uk_order_delivery_photos_order` (`orderId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='配送订单可选送达照片，只有本单买家和商家可从私有接口读取。';

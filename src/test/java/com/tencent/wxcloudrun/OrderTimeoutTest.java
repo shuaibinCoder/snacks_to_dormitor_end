@@ -2,6 +2,7 @@ package com.tencent.wxcloudrun;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tencent.wxcloudrun.dao.OrderMapper;
+import com.tencent.wxcloudrun.dao.OrderDeliveryPhotoMapper;
 import com.tencent.wxcloudrun.dao.ProductMapper;
 import com.tencent.wxcloudrun.dao.StoreMapper;
 import com.tencent.wxcloudrun.dto.Data;
@@ -41,7 +42,7 @@ class OrderTimeoutTest {
   void setup() throws Exception {
     ObjectMapper json = new ObjectMapper();
     Labels labels = new Labels(json);
-    service = new OrderService(orders, stores, products, identity, notices, json, labels, new EntityView(json, labels), null);
+    service = new OrderService(orders, stores, products, identity, notices, json, labels, new EntityView(json, labels), null, mock(OrderDeliveryPhotoMapper.class));
     order.setId("order");
     order.setStatus("CREATED");
     order.setBuyerOpenid("buyer");

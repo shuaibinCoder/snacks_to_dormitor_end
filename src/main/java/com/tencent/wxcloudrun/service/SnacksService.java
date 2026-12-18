@@ -47,6 +47,7 @@ public class SnacksService {
     register(Action.GET_STORE_DELIVERY, (e, u) -> delivery.getStoreDelivery(e));
     register(Action.SAVE_STORE_DELIVERY, delivery::saveStoreDelivery);
     register(Action.LIST_STORES, (e, u) -> catalog.stores(e));
+    register(Action.LIST_NEARBY_AVAILABLE_STORES, (e, u) -> catalog.nearbyStores(e));
     register(Action.GET_STORE, (e, u) -> catalog.store(e.required("storeId", 64)));
     register(Action.GET_MY_STORE, (e, u) -> identity.storeView(identity.owned(u)));
     register(Action.SAVE_STORE, catalog::saveStore);
@@ -59,6 +60,7 @@ public class SnacksService {
     register(Action.LIST_ORDERS, orders::list);
     register(Action.GET_ORDER, (e, u) -> orders.get(e.required("orderId", 64), u));
     register(Action.UPDATE_ORDER_STATUS, orders::update);
+    register(Action.GET_ORDER_DELIVERY_PHOTO, orders::deliveryPhoto);
     register(Action.GET_MERCHANT_STATS, (e, u) -> catalog.stats(u));
     register(Action.GET_ADMIN_DASHBOARD, (e, u) -> platform.dashboard(u));
     register(Action.LIST_ADMIN_STORES, (e, u) -> platform.stores(u));

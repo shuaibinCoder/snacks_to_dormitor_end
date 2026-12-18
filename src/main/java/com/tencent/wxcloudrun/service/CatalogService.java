@@ -33,6 +33,20 @@ public class CatalogService {
     return view.list(stores.selectPublic(e.text("keyword"), e.text("campusId"), MAX_LIST_SIZE));
   }
 
+  /** 客户端只传校区 ID，不上传坐标；推荐不是订单配送资格。 */
+  public List<Data> nearbyStores(Data e) {
+    List<Object> raw = e.array("campusIds");
+    require(raw.size() <= 100, "附近校区数量过多");
+    List<String> ids = new ArrayList<>();
+    for (Object id : raw) {
+      require(id instanceof String && ((String) id).matches("[A-Za-z0-9_-]{1,64}"), "校区 ID 不正确");
+      if (!ids.contains(id)) ids.add((String) id);
+    }
+    return ids.isEmpty() ? Collections.emptyList() : stores.selectNearbyAvailable(ids, 30).stream()
+        .map(store -> of("_id", store.getId(), "name", store.getName(), "campusId", store.getCampusId(), "logoEmoji", store.getLogoEmoji()))
+        .collect(java.util.stream.Collectors.toList());
+  }
+
   /** 返回已审核且平台有效的店铺详情及在售商品。 */
   public Data store(String id) {
     Store store = stores.selectById(id, false);

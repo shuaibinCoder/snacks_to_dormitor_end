@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tencent.wxcloudrun.dao.OrderDeliveryPhotoMapper">
+  <resultMap id="photoMap" type="com.tencent.wxcloudrun.model.OrderDeliveryPhoto">
+    <id property="id" column="_id"/>
+    <result property="orderId" column="orderId"/>
+    <result property="image" column="image"/>
+    <result property="createdAt" column="createdAt"/>
+    <result property="updatedAt" column="updatedAt"/>
+  </resultMap>
+  <sql id="columns">`_id`, `orderId`, `image`, `createdAt`, `updatedAt`</sql>
+  <select id="exists" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM `order_delivery_photos` WHERE `orderId` = #{orderId})
+  </select>
+  <select id="selectByOrder" resultMap="photoMap">
+    SELECT <include refid="columns"/> FROM `order_delivery_photos` WHERE `orderId` = #{orderId}
+  </select>
+  <insert id="insert">
+    INSERT INTO `order_delivery_photos` (<include refid="columns"/>)
+    VALUES (#{id}, #{orderId}, #{image,jdbcType=BLOB}, #{createdAt}, #{updatedAt})
+  </insert>
+</mapper>

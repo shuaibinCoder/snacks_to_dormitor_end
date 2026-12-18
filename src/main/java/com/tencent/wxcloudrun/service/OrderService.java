@@ -26,12 +26,13 @@ public class OrderService {
   private final Labels labels;
   private final EntityView view;
   private final DeliveryScopeService delivery;
+  private final OrderDeliveryPhotoMapper deliveryPhotos;
   // 关闭时新订单不设时限，已绑定的截止时间仍有效。
   @Value("${snacks.order-timeout.enabled:true}")
   private boolean timeoutEnabled = true;
 
   public OrderService(OrderMapper orders, StoreMapper stores, ProductMapper products, IdentityService identity,
-      NotificationService notices, ObjectMapper json, Labels labels, EntityView view, DeliveryScopeService delivery) {
+      NotificationService notices, ObjectMapper json, Labels labels, EntityView view, DeliveryScopeService delivery, OrderDeliveryPhotoMapper deliveryPhotos) {
     this.orders = orders;
     this.stores = stores;
     this.products = products;
@@ -41,6 +42,7 @@ public class OrderService {
     this.labels = labels;
     this.view = view;
     this.delivery = delivery;
+    this.deliveryPhotos = deliveryPhotos;
   }
 
   /** 请求摘要只用于服务端幂等比较，任何订单响应都将其删除。 */
@@ -75,7 +77,34 @@ public class OrderService {
         order = orders.selectById(id, true);
       }
     }
-    return publicOrder(order);
+    return detail(order, openid);
+  }
+
+  private boolean participant(Order order, String openid) {
+    return openid.equals(order.getBuyerOpenid()) || openid.equals(order.getSellerOpenid());
+  }
+
+  private Data detail(Order order, String openid) {
+    Data result = publicOrder(order);
+    if (result != null && participant(order, openid)) {
+      if (photoStatus(order)) result.put("hasDeliveryPhoto", deliveryPhotos.exists(order.getId()));
+      // 旧版服务或自取单不会显示拍照入口，避免在灰度期间更新状态却丢照片。
+      if (openid.equals(order.getSellerOpenid()) && OrderStatus.DELIVERING.matches(order.getStatus()) &&
+          !DeliveryMethod.SELF_PICKUP.matches(order.getDeliveryMethod())) result.put("canAttachDeliveryPhoto", true);
+    }
+    return result;
+  }
+
+  private boolean photoStatus(Order order) {
+    return OrderStatus.DELIVERED.matches(order.getStatus()) || OrderStatus.COMPLETED.matches(order.getStatus());
+  }
+
+  public Data deliveryPhoto(Data e, String openid) {
+    Order order = orders.selectById(e.required("orderId", 64), false);
+    require(order != null && participant(order, openid) && photoStatus(order), "无法查看该订单的送达照片");
+    OrderDeliveryPhoto photo = deliveryPhotos.selectByOrder(order.getId());
+    require(photo != null, "该订单没有送达照片");
+    return of("imageBase64", Base64.getEncoder().encodeToString(photo.getImage()));
   }
 
   /** 按买家或商家视图查询本人订单，最多返回 100 条。 */
@@ -239,7 +268,19 @@ public class OrderService {
       return publicOrder(orders.selectById(order.getId(), false));
     }
     OrderRejectionReason reason = OrderStatus.REJECTED.matches(target) ? rejectionReason(e.text("rejectReason")) : null;
+    byte[] photo = null;
+    if (e.containsKey("deliveryPhotoBase64")) {
+      require(seller && OrderStatus.DELIVERED.matches(target) && !DeliveryMethod.SELF_PICKUP.matches(order.getDeliveryMethod()),
+          "只有本单商家确认配送送达时可以附照片");
+      photo = DeliveryPhoto.normalize(e.get("deliveryPhotoBase64"));
+    }
     transition(order, target, reason);
+    if (photo != null) {
+      OrderDeliveryPhoto record = new OrderDeliveryPhoto();
+      record.setOrderId(order.getId());
+      record.setImage(photo);
+      require(deliveryPhotos.insert(Entities.create(record)) == 1, "照片未保存，订单状态未更新，请重试");
+    }
     if (oneOf(target, codes(OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.COMPLETED))) {
       updateInventory(store, order, OrderStatus.COMPLETED.matches(target));
     }
@@ -254,7 +295,7 @@ public class OrderService {
               "requireSpecificGrant", !toMerchant),
           !toMerchant && target.equals(notices.config().getBuyerOrderPushStage()));
     }
-    return publicOrder(orders.selectById(order.getId(), false));
+    return detail(orders.selectById(order.getId(), false), openid);
   }
 
   /** 后台任务逐单提交，某单失败不阻断整批；不暴露为客户端 action。 */

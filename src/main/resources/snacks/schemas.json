@@ -1737,5 +1737,44 @@
         "description": "记录最后更新时间的 Unix 毫秒值，由服务端写入。"
       }
     ]
+  },
+  {
+    "_id": "order_delivery_photos",
+    "collection": "order_delivery_photos",
+    "name": "订单送达照片",
+    "description": "配送订单可选送达照片，只有本单买家和商家可从私有接口读取。",
+    "version": "cloudrun-v1",
+    "fields": [
+      {
+        "field": "_id",
+        "label": "记录 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "Java 生成的 cr_ 独立记录主键，不与原云数据库 ID 混用。"
+      },
+      {
+        "field": "orderId",
+        "label": "所属订单 ID",
+        "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
+        "description": "关联 orders；同一订单最多一张，不在订单列表返回。"
+      },
+      {
+        "field": "image",
+        "label": "送达照片内容",
+        "type": "MEDIUMBLOB NOT NULL",
+        "description": "后端校验并重新编码的 JPEG 二进制，最大 160 KiB；不存储拍摄元数据。"
+      },
+      {
+        "field": "createdAt",
+        "label": "创建时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录创建时间的 Unix 毫秒值，由服务端写入。"
+      },
+      {
+        "field": "updatedAt",
+        "label": "更新时间",
+        "type": "BIGINT NOT NULL DEFAULT 0",
+        "description": "记录最后更新时间的 Unix 毫秒值，由服务端写入。"
+      }
+    ]
   }
 ]

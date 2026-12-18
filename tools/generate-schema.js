@@ -29,12 +29,14 @@ const specs = {
   notification_templates: ['key:k keyLabel:s description:t policyVersion:s policyVersionLabel:s templateId:s enabled:b miniprogramState:s buyerOrderPushStage:s fields:j', ['UNIQUE(key)']],
   campus_buildings: ['campusId:k name:s', ['UNIQUE uk_campus_buildings_name(campusId,name)']],
   buyer_profiles: ['openid:k nickname:a defaultNickname:a welcomeSeen:b', ['UNIQUE uk_buyer_profiles_openid(openid)']],
-  buyer_addresses: ['ownerOpenid:k deliveryCampusId:k deliveryBuildingId:k location:h contactName:h phone:p isDefault:b', ['INDEX idx_buyer_addresses_owner(ownerOpenid,isDefault,createdAt)']]
+  buyer_addresses: ['ownerOpenid:k deliveryCampusId:k deliveryBuildingId:k location:h contactName:h phone:p isDefault:b', ['INDEX idx_buyer_addresses_owner(ownerOpenid,isDefault,createdAt)']],
+  order_delivery_photos: ['orderId:k image:m', ['UNIQUE uk_order_delivery_photos_order(orderId)']]
 }
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
   buyer_profiles: '同一微信账号跨设备使用的昵称与首次引导状态，不参与权限判定。',
   buyer_addresses: '仅本人可管理的常用宿舍地址；订单另存履约快照。',
+  order_delivery_photos: '配送订单可选送达照片，只有本单买家和商家可从私有接口读取。',
   platform_users: '平台运营、管理员和超级管理员授权。',
   platform_feature_flags: '平台统一维护的功能开关；无记录则按业务默认关闭。',
   campus_buildings: '平台维护的校区公开楼栋目录，不记录学生所在房间。',
@@ -53,9 +55,11 @@ const tableComments = {
   notification_grants: '微信一次性订阅授权的绑定、领取和消费状态。',
   notification_templates: '统一订阅消息模板及买家通知策略。'
 }
-const types = { a: "VARCHAR(24) NOT NULL DEFAULT ''", h: "VARCHAR(100) NOT NULL DEFAULT ''", p: "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",  c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
+const types = { m: 'MEDIUMBLOB NOT NULL', a: "VARCHAR(24) NOT NULL DEFAULT ''", h: "VARCHAR(100) NOT NULL DEFAULT ''", p: "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",  c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
+  'order_delivery_photos.orderId': { label: '所属订单 ID', description: '关联 orders；同一订单最多一张，不在订单列表返回。' },
+  'order_delivery_photos.image': { label: '送达照片内容', description: '后端校验并重新编码的 JPEG 二进制，最大 160 KiB；不存储拍摄元数据。' },
   'buyer_profiles.openid': { label: '所属微信 OpenID', description: '由云托管认证身份确定；每个微信账号一条资料。' },
   'buyer_profiles.nickname': { label: '当前昵称', description: '本人设置的昵称或者后端分配的默认昵称；不对商家公开。' },
   'buyer_profiles.defaultNickname': { label: '后端分配的默认昵称', description: '首次建立资料时分配；用户留空保存时恢复此昵称。' },
@@ -145,7 +149,7 @@ function indexSql(index, i) {
   return `${kind === 'UNIQUE' ? 'UNIQUE KEY' : 'KEY'} \`${name}\` (${fields.split(',').map(f => '`' + f + '`').join(', ')})`
 }
 const notes = [
-  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、校区楼栋、买家资料和地址簿结构）。',
+  '-- 新库初始化：选择空的目标 Java MySQL 库，完整执行一次本文件（已包含接单超时、校区楼栋、买家资料、地址簿及送达照片结构）。',
   '-- 本文件只建表，不导入数据或初始化账号；应用启动默认不会执行。',
   '-- 已执行旧版 V1 的存量库不要重跑建表；按需执行 sql/upgrade/ 下的增量脚本。',
   '-- 如 Flyway 已记录旧版 V1，本文件的校验和将与历史记录不同；不要启用自动迁移或盲目 repair。'
@@ -181,7 +185,7 @@ dictionaries.push({ _id: 'GRANT_STATUS', type: 'GRANT_STATUS', name: '订阅授�
 const schemas = entries.map(t => ({
   _id: t.name,
   collection: t.name,
-  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关', campus_buildings: '校区楼栋', buyer_profiles: '买家资料', buyer_addresses: '常用收货地址' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
+  name: ({ campuses: '服务校区', platform_feature_flags: '平台功能开关', campus_buildings: '校区楼栋', buyer_profiles: '买家资料', buyer_addresses: '常用收货地址', order_delivery_photos: '订单送达照片' })[t.name] || (COLLECTION_SCHEMAS[t.name] || {}).name || t.name,
   description: tableComments[t.name],
   version: 'cloudrun-v1',
   fields: Object.entries(t.columns).map(([field, type]) => fieldMeta(t.name, field, type))

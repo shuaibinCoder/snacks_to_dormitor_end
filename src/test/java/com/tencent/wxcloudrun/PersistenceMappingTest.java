@@ -35,7 +35,7 @@ import static org.mockito.Mockito.*;
 class PersistenceMappingTest {
   private static final String[] MAPPERS = {"User", "PlatformUser", "MerchantApplication", "MerchantPayment",
       "Store", "Product", "Order", "AuditLog", "SystemDictionary", "SystemCollectionSchema", "Notification",
-      "NotificationDelivery", "NotificationPreference", "NotificationGrant", "NotificationTemplate", "Campus", "PlatformFeatureFlag", "CampusBuilding", "BuyerProfile", "BuyerAddress"};
+      "NotificationDelivery", "NotificationPreference", "NotificationGrant", "NotificationTemplate", "Campus", "PlatformFeatureFlag", "CampusBuilding", "BuyerProfile", "BuyerAddress", "OrderDeliveryPhoto"};
 
   /** 默认配置不装配 Flyway，也不触发 Spring SQL 脚本的数据源访问。 */
   @Test
@@ -111,7 +111,7 @@ class PersistenceMappingTest {
           : new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8);
       assertFalse(content.contains("${"), "XML 不允许拼接客户端 SQL 片段");
     }
-    assertEquals(20, MAPPERS.length);
+    assertEquals(21, MAPPERS.length);
   }
 
   @Test
@@ -247,7 +247,7 @@ class PersistenceMappingTest {
         checked++;
       }
     }
-    assertEquals(20, checked, "必须核对全部业务表");
+    assertEquals(21, checked, "必须核对全部业务表");
     assertTrue(differences.isEmpty(), String.join("\n", differences));
   }
 
@@ -256,8 +256,8 @@ class PersistenceMappingTest {
     String sql = new String(java.nio.file.Files.readAllBytes(
         new File("src/main/resources/db/migration/V1__snacks_business.sql").toPath()),
         java.nio.charset.StandardCharsets.UTF_8);
-    assertEquals(20, sql.split("CREATE TABLE", -1).length - 1);
-    assertEquals(20, sql.split("COMMENT='", -1).length - 1, "每张表都必须有用途注释");
+    assertEquals(21, sql.split("CREATE TABLE", -1).length - 1);
+    assertEquals(21, sql.split("COMMENT='", -1).length - 1, "每张表都必须有用途注释");
     assertFalse(sql.contains("仅由云托管业务服务按字段白名单读写"), "字段注释不能停留在通用兜底文本");
     for (String line : sql.split("\\R")) {
       String trimmed = line.trim();
@@ -330,8 +330,15 @@ class PersistenceMappingTest {
   void buyerAccountUpgradeAndFreshInstallUseIdenticalTables() throws Exception {
     String fresh = Files.readString(Path.of("src/main/resources/db/migration/V1__snacks_business.sql"));
     String upgrade = Files.readString(Path.of("sql/upgrade/V6__buyer_account_storage.sql"));
-    assertTrue(upgrade.endsWith(fresh.substring(fresh.indexOf("CREATE TABLE `buyer_profiles`"))));
+    assertTrue(upgrade.endsWith(fresh.substring(fresh.indexOf("CREATE TABLE `buyer_profiles`"), fresh.indexOf("CREATE TABLE `order_delivery_photos`")).trim() + "\n"));
     assertTrue(upgrade.contains("`welcomeSeen` TINYINT NOT NULL DEFAULT 0"));
     assertTrue(upgrade.contains("`isDefault` TINYINT NOT NULL DEFAULT 0"));
+  }
+  @Test
+  void deliveryPhotoUpgradeMatchesFreshTable() throws Exception {
+    String fresh = Files.readString(Path.of("src/main/resources/db/migration/V1__snacks_business.sql"));
+    String upgrade = Files.readString(Path.of("sql/upgrade/V7__order_delivery_photos.sql"));
+    assertTrue(upgrade.endsWith(fresh.substring(fresh.indexOf("CREATE TABLE `order_delivery_photos`"))));
+    assertTrue(upgrade.contains("MEDIUMBLOB NOT NULL"));
   }
 }

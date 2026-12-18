@@ -12,6 +12,7 @@ public interface StoreMapper {
   Store selectByOwner(@Param("ownerOpenid") String ownerOpenid, @Param("lock") boolean lock);
   /** 在 SQL 内先过滤审核和平台状态，再按累计销量倒序限制。 */
   List<Store> selectPublic(@Param("query") String query, @Param("campusId") String campusId, @Param("limit") int limit);
+  List<Store> selectNearbyAvailable(@Param("campusIds") List<String> campusIds, @Param("limit") int limit);
   /** 返回平台管理列表并限制数量，不做公开状态过滤。 */
   List<Store> selectAll(@Param("limit") int limit);
   /** 新增店铺，返回受影响行数。 */

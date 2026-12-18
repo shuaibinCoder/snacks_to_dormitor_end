@@ -971,6 +971,7 @@ public final class SnacksConstants {
     REJECT_MERCHANT_APPLICATION("rejectMerchantApplication"),
     /** 查询公开店铺列表。 */
     LIST_STORES("listStores"),
+    LIST_NEARBY_AVAILABLE_STORES("listNearbyAvailableStores"),
     /** 列出服务校区。 */
     LIST_CAMPUSES("listCampuses"),
     /** 首页公开校区与运营开关配置。 */
@@ -1013,6 +1014,7 @@ public final class SnacksConstants {
     GET_ORDER("getOrder"),
     /** 推进订单状态。 */
     UPDATE_ORDER_STATUS("updateOrderStatus"),
+    GET_ORDER_DELIVERY_PHOTO("getOrderDeliveryPhoto"),
     /** 查询商家经营统计。 */
     GET_MERCHANT_STATS("getMerchantStats"),
     /** 查询平台工作台。 */

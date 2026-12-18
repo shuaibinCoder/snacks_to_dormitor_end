@@ -33,6 +33,15 @@
     <if test="query != null and query != ''">AND `name` LIKE CONCAT('%', #{query}, '%') ESCAPE '!'</if>
     ORDER BY `monthlySales` DESC, `_id` DESC LIMIT #{limit}
   </select>
+  <select id="selectNearbyAvailable" resultMap="storeMap">
+    SELECT <include refid="columns"/> FROM `stores` s
+    WHERE s.`approvalStatus` = 'APPROVED' AND s.`platformStatus` = 'ACTIVE' AND s.`businessStatus` = 'OPEN'
+    AND s.`campusId` IN <foreach collection="campusIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    AND JSON_CONTAINS(s.`deliveryBuildingIds`, JSON_QUOTE(s.`baseBuildingId`)) = 1
+    AND EXISTS (SELECT 1 FROM `campus_buildings` b WHERE b.`_id` = s.`baseBuildingId` AND b.`campusId` = s.`campusId`)
+    AND EXISTS (SELECT 1 FROM `products` p WHERE p.`storeId` = s.`_id` AND p.`status` = 'ON' AND p.`stock` &gt; 0)
+    ORDER BY s.`monthlySales` DESC, s.`_id` DESC LIMIT #{limit}
+  </select>
   <select id="selectAll" resultMap="storeMap">
     SELECT <include refid="columns"/> FROM `stores` ORDER BY `updatedAt` DESC, `_id` DESC LIMIT #{limit}
   </select>
