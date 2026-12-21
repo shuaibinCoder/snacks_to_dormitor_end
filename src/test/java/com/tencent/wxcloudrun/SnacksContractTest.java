@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static com.tencent.wxcloudrun.constant.SnacksConstants.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static com.tencent.wxcloudrun.dto.Data.*;
 
@@ -83,6 +84,39 @@ class SnacksContractTest {
           .andExpect(jsonPath("$.data.items[0].price").value(123));
     }
     verify(service, times(ACTIONS.length)).execute(any(Data.class), eq("gateway-user"));
+  }
+
+  @Test
+  void binaryPhotoRoutesKeepGatewayIdentityAndBoundedOrderedPayload() throws Exception {
+    String path = "/api/snacks/orders/cr_order/delivery-photos";
+    byte[] a = new byte[]{1, 2, 3}, b = new byte[]{4, 5, 6, 7};
+    byte[] packet = DeliveryPhotoPacket.write(List.of(a, b));
+    when(service.deliverWithPhotos(eq("cr_order"), eq("gateway-user"), anyList())).thenAnswer(call -> {
+      List<byte[]> images = call.getArgument(2);
+      assertEquals(2, images.size());
+      assertArrayEquals(a, images.get(0));
+      assertArrayEquals(b, images.get(1));
+      return of("status", "DELIVERED", "deliveryPhotoCount", images.size());
+    });
+    mvc.perform(post(path).contentType("application/octet-stream").content(packet)
+            .header("X-WX-SOURCE", "miniapp").header("X-WX-APPID", "wx-test").header("X-WX-OPENID", "gateway-user"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.deliveryPhotoCount").value(2));
+    mvc.perform(post(path).contentType("application/octet-stream").content(packet))
+        .andExpect(status().isUnauthorized());
+    for (byte[] rejected : List.of(new byte[0], new byte[]{0}, new byte[]{4}, Arrays.copyOf(packet, packet.length - 1), Arrays.copyOf(packet, packet.length + 1))) {
+      mvc.perform(post(path).contentType("application/octet-stream").content(rejected)
+              .header("X-WX-SOURCE", "miniapp").header("X-WX-APPID", "wx-test").header("X-WX-OPENID", "gateway-user"))
+          .andExpect(status().isBadRequest());
+    }
+    mvc.perform(post(path).contentType("application/octet-stream").content(new byte[1 + 3 * (4 + 160 * 1024) + 1])
+            .header("X-WX-SOURCE", "miniapp").header("X-WX-APPID", "wx-test").header("X-WX-OPENID", "gateway-user"))
+        .andExpect(status().isPayloadTooLarge());
+    verify(service, times(1)).deliverWithPhotos(eq("cr_order"), eq("gateway-user"), anyList());
+    when(service.deliveryPhotoPacket("cr_order", "gateway-user")).thenReturn(packet);
+    mvc.perform(get(path).header("X-WX-SOURCE", "miniapp").header("X-WX-APPID", "wx-test").header("X-WX-OPENID", "gateway-user"))
+        .andExpect(status().isOk()).andExpect(content().contentType("application/octet-stream"))
+        .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+        .andExpect(content().bytes(packet));
   }
 
   /** 使用真实 action、目录服务和实体转换，避免仅模拟响应外壳漏掉字段层级错误。 */

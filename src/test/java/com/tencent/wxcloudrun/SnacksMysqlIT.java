@@ -279,6 +279,50 @@ class SnacksMysqlIT {
     assertFalse(status(without, seller, "DELIVERED").flag("hasDeliveryPhoto"));
   }
 
+  @Test
+  void multipleDeliveryPhotosAreOrderedPrivateAndRollBackAsOneDelivery() throws Exception {
+    String id = create(buyer, "checkout-three-photos", 1).text("_id");
+    status(id, seller, "ACCEPTED");
+    status(id, seller, "DELIVERING");
+    assertEquals(3, object("getOrder", seller, of("orderId", id)).number("deliveryPhotoMaxCount"));
+    assertFalse(object("getOrder", buyer, of("orderId", id)).containsKey("deliveryPhotoMaxCount"));
+    List<byte[]> good = new ArrayList<>();
+    for (int width : List.of(40, 24, 32)) good.add(Base64.getDecoder().decode(deliveryJpeg(width)));
+    assertThrows(BusinessException.class, () -> api.deliverWithPhotos(id, buyer, good));
+    assertThrows(BusinessException.class, () -> api.deliverWithPhotos(id, seller, List.of(good.get(0), new byte[]{1,2,3,4}, good.get(2))));
+    assertThrows(BusinessException.class, () -> api.deliverWithPhotos(id, seller, List.of(good.get(0), good.get(0), good.get(0), good.get(0))));
+    assertThrows(BusinessException.class, () -> api.deliveryPhotoPacket(id, buyer));
+    jdbc.execute("CREATE TRIGGER fail_second_delivery_photo BEFORE INSERT ON order_delivery_photos FOR EACH ROW "
+        + "BEGIN IF NEW.position = 2 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='第二张写图失败'; END IF; END");
+    try {
+      assertThrows(RuntimeException.class, () -> api.deliverWithPhotos(id, seller, good));
+      assertEquals("DELIVERING", object("getOrder", buyer, of("orderId", id)).text("status"));
+      assertEquals(0, count("SELECT COUNT(*) FROM order_delivery_photos WHERE orderId=?", id));
+      assertEquals(0, count("SELECT COUNT(*) FROM notifications WHERE bizId=? AND type='ORDER_DELIVERED'", id));
+    } finally { jdbc.execute("DROP TRIGGER fail_second_delivery_photo"); }
+
+    assertEquals(3, api.deliverWithPhotos(id, seller, good).number("deliveryPhotoCount"));
+    assertEquals(3, object("getOrder", buyer, of("orderId", id)).number("deliveryPhotoCount"));
+    assertThrows(BusinessException.class, () -> api.deliveryPhotoPacket(id, admin));
+    assertFalse(list("listOrders", buyer, new Data()).stream().anyMatch(row -> row.containsKey("deliveryPhotoCount")));
+    assertFalse(object("getOrder", admin, of("orderId", id)).containsKey("deliveryPhotoCount"));
+    byte[] packet = api.deliveryPhotoPacket(id, buyer);
+    List<byte[]> images = DeliveryPhotoPacket.read(new java.io.ByteArrayInputStream(packet));
+    List<Integer> widths = new ArrayList<>();
+    for (byte[] image : images) {
+      widths.add(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(image)).getWidth());
+      assertFalse(new String(image, java.nio.charset.StandardCharsets.ISO_8859_1).contains("private-metadata"));
+    }
+    assertEquals(List.of(40, 24, 32), widths);
+    assertArrayEquals(packet, api.deliveryPhotoPacket(id, seller));
+    assertArrayEquals(images.get(0), Base64.getDecoder().decode(object("getOrderDeliveryPhoto", buyer, of("orderId", id)).text("imageBase64")));
+    assertThrows(BusinessException.class, () -> api.deliverWithPhotos(id, seller, good));
+    assertEquals(3, count("SELECT COUNT(*) FROM order_delivery_photos WHERE orderId=?", id));
+    assertEquals(1, count("SELECT COUNT(*) FROM notifications WHERE bizId=? AND type='ORDER_DELIVERED'", id));
+    status(id, buyer, "COMPLETED");
+    assertArrayEquals(packet, api.deliveryPhotoPacket(id, buyer));
+  }
+
   private String deliveryJpeg(int width) throws java.io.IOException {
     java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, 16, java.awt.image.BufferedImage.TYPE_INT_RGB);
     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();

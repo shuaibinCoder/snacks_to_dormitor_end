@@ -27,7 +27,14 @@ final class DeliveryPhoto {
     String encoded = (String) input;
     require(!encoded.isEmpty() && encoded.length() <= (MAX_BYTES + 2) / 3 * 4, "送达照片过大，请重新拍照");
     try {
-      byte[] bytes = Base64.getDecoder().decode(encoded);
+      return normalizeBytes(Base64.getDecoder().decode(encoded));
+    } catch (IllegalArgumentException error) {
+      throw new BusinessException("无法读取这张送达照片，请重新拍照");
+    }
+  }
+
+  static byte[] normalizeBytes(byte[] bytes) {
+    try {
       require(bytes.length > 3 && bytes.length <= MAX_BYTES && bytes[0] == (byte) 0xff && bytes[1] == (byte) 0xd8,
           "送达照片必须是有效的 JPEG 图片");
       ImageReader reader = ImageIO.getImageReadersByFormatName("jpeg").next();

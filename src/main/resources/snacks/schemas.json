@@ -1755,7 +1755,13 @@
         "field": "orderId",
         "label": "所属订单 ID",
         "type": "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",
-        "description": "关联 orders；同一订单最多一张，不在订单列表返回。"
+        "description": "关联 orders；同一订单最多三张，不在订单列表返回。"
+      },
+      {
+        "field": "position",
+        "label": "照片顺序",
+        "type": "TINYINT NOT NULL DEFAULT 1",
+        "description": "按商家提交顺序从 1 至 3 编号；升级前的单张照片为第 1 张。"
       },
       {
         "field": "image",

@@ -87,10 +87,15 @@ public class OrderService {
   private Data detail(Order order, String openid) {
     Data result = publicOrder(order);
     if (result != null && participant(order, openid)) {
-      if (photoStatus(order)) result.put("hasDeliveryPhoto", deliveryPhotos.exists(order.getId()));
+      if (photoStatus(order)) {
+        int count = deliveryPhotos.countByOrder(order.getId());
+        result.with("hasDeliveryPhoto", count > 0, "deliveryPhotoCount", count);
+      }
       // 旧版服务或自取单不会显示拍照入口，避免在灰度期间更新状态却丢照片。
       if (openid.equals(order.getSellerOpenid()) && OrderStatus.DELIVERING.matches(order.getStatus()) &&
-          !DeliveryMethod.SELF_PICKUP.matches(order.getDeliveryMethod())) result.put("canAttachDeliveryPhoto", true);
+          !DeliveryMethod.SELF_PICKUP.matches(order.getDeliveryMethod())) {
+        result.with("canAttachDeliveryPhoto", true, "deliveryPhotoMaxCount", DeliveryPhotoPacket.MAX_COUNT);
+      }
     }
     return result;
   }
@@ -102,9 +107,19 @@ public class OrderService {
   public Data deliveryPhoto(Data e, String openid) {
     Order order = orders.selectById(e.required("orderId", 64), false);
     require(order != null && participant(order, openid) && photoStatus(order), "无法查看该订单的送达照片");
-    OrderDeliveryPhoto photo = deliveryPhotos.selectByOrder(order.getId());
+    OrderDeliveryPhoto photo = deliveryPhotos.selectFirstByOrder(order.getId());
     require(photo != null, "该订单没有送达照片");
     return of("imageBase64", Base64.getEncoder().encodeToString(photo.getImage()));
+  }
+
+  public byte[] deliveryPhotoPacket(String orderId, String openid) {
+    Order order = orders.selectById(orderId, false);
+    if (order == null || !participant(order, openid) || !photoStatus(order)) {
+      throw new BusinessException("无法查看该订单的送达照片", ErrorCode.FORBIDDEN.code(), HTTP_STATUS_FORBIDDEN);
+    }
+    List<OrderDeliveryPhoto> rows = deliveryPhotos.listByOrder(orderId);
+    if (rows.isEmpty()) throw new BusinessException("该订单没有送达照片", ErrorCode.INVALID_ARGUMENT.code(), 404);
+    return DeliveryPhotoPacket.write(rows.stream().map(OrderDeliveryPhoto::getImage).collect(Collectors.toList()));
   }
 
   /** 按买家或商家视图查询本人订单，最多返回 100 条。 */
@@ -248,6 +263,15 @@ public class OrderService {
 
   /** 状态迁移先受原状态约束，再执行库存/销量副作用；任一步失败都会回滚。 */
   public Data update(Data e, String openid) {
+    return update(e, openid, Collections.emptyList());
+  }
+
+  Data deliverWithPhotos(String orderId, String openid, List<byte[]> images) {
+    require(!images.isEmpty() && images.size() <= DeliveryPhotoPacket.MAX_COUNT, "每单只能上传 1 至 3 张送达照片");
+    return update(of("orderId", orderId, "status", OrderStatus.DELIVERED.code()), openid, images);
+  }
+
+  private Data update(Data e, String openid, List<byte[]> packetImages) {
     Order initial = orders.selectById(e.required("orderId", 64), false);
     require(initial != null, "记录不存在");
     Store store = stores.selectById(initial.getStoreId(), true);
@@ -268,17 +292,20 @@ public class OrderService {
       return publicOrder(orders.selectById(order.getId(), false));
     }
     OrderRejectionReason reason = OrderStatus.REJECTED.matches(target) ? rejectionReason(e.text("rejectReason")) : null;
-    byte[] photo = null;
-    if (e.containsKey("deliveryPhotoBase64")) {
+    List<byte[]> photos = new ArrayList<>();
+    boolean legacyPhoto = e.containsKey("deliveryPhotoBase64");
+    if (legacyPhoto || !packetImages.isEmpty()) {
       require(seller && OrderStatus.DELIVERED.matches(target) && !DeliveryMethod.SELF_PICKUP.matches(order.getDeliveryMethod()),
           "只有本单商家确认配送送达时可以附照片");
-      photo = DeliveryPhoto.normalize(e.get("deliveryPhotoBase64"));
+      if (legacyPhoto) photos.add(DeliveryPhoto.normalize(e.get("deliveryPhotoBase64")));
+      else for (byte[] image : packetImages) photos.add(DeliveryPhoto.normalizeBytes(image));
     }
     transition(order, target, reason);
-    if (photo != null) {
+    for (int index = 0; index < photos.size(); index++) {
       OrderDeliveryPhoto record = new OrderDeliveryPhoto();
       record.setOrderId(order.getId());
-      record.setImage(photo);
+      record.setPosition(index + 1);
+      record.setImage(photos.get(index));
       require(deliveryPhotos.insert(Entities.create(record)) == 1, "照片未保存，订单状态未更新，请重试");
     }
     if (oneOf(target, codes(OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.COMPLETED))) {

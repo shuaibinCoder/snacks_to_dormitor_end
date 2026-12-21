@@ -30,7 +30,7 @@ const specs = {
   campus_buildings: ['campusId:k name:s', ['UNIQUE uk_campus_buildings_name(campusId,name)']],
   buyer_profiles: ['openid:k nickname:a defaultNickname:a welcomeSeen:b', ['UNIQUE uk_buyer_profiles_openid(openid)']],
   buyer_addresses: ['ownerOpenid:k deliveryCampusId:k deliveryBuildingId:k location:h contactName:h phone:p isDefault:b', ['INDEX idx_buyer_addresses_owner(ownerOpenid,isDefault,createdAt)']],
-  order_delivery_photos: ['orderId:k image:m', ['UNIQUE uk_order_delivery_photos_order(orderId)']]
+  order_delivery_photos: ['orderId:k position:o image:m', ['UNIQUE uk_order_delivery_photos_position(orderId,position)']]
 }
 const tableComments = {
   users: '小程序用户身份、服务端角色和账号状态。',
@@ -55,10 +55,11 @@ const tableComments = {
   notification_grants: '微信一次性订阅授权的绑定、领取和消费状态。',
   notification_templates: '统一订阅消息模板及买家通知策略。'
 }
-const types = { m: 'MEDIUMBLOB NOT NULL', a: "VARCHAR(24) NOT NULL DEFAULT ''", h: "VARCHAR(100) NOT NULL DEFAULT ''", p: "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",  c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
+const types = { o: 'TINYINT NOT NULL DEFAULT 1', m: 'MEDIUMBLOB NOT NULL', a: "VARCHAR(24) NOT NULL DEFAULT ''", h: "VARCHAR(100) NOT NULL DEFAULT ''", p: "VARCHAR(11) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''",  c: 'DECIMAL(9,6)', r: 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin', s: "VARCHAR(255) NOT NULL DEFAULT ''", k: "VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT ''", t: 'TEXT', n: 'BIGINT NOT NULL DEFAULT 0', b: 'TINYINT NOT NULL DEFAULT 0', j: 'JSON', d: 'DECIMAL(4,2) NOT NULL DEFAULT 5' }
 const entries = Object.entries(specs).map(([name, [columns, indexes]]) => ({ name, indexes, columns: Object.fromEntries(('_id:k ' + columns + ' createdAt:n updatedAt:n').split(' ').map(v => v.split(':'))) }))
 const extraFields = {
-  'order_delivery_photos.orderId': { label: '所属订单 ID', description: '关联 orders；同一订单最多一张，不在订单列表返回。' },
+  'order_delivery_photos.orderId': { label: '所属订单 ID', description: '关联 orders；同一订单最多三张，不在订单列表返回。' },
+  'order_delivery_photos.position': { label: '照片顺序', description: '按商家提交顺序从 1 至 3 编号；升级前的单张照片为第 1 张。' },
   'order_delivery_photos.image': { label: '送达照片内容', description: '后端校验并重新编码的 JPEG 二进制，最大 160 KiB；不存储拍摄元数据。' },
   'buyer_profiles.openid': { label: '所属微信 OpenID', description: '由云托管认证身份确定；每个微信账号一条资料。' },
   'buyer_profiles.nickname': { label: '当前昵称', description: '本人设置的昵称或者后端分配的默认昵称；不对商家公开。' },

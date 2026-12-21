@@ -8,5 +8,6 @@ import lombok.Setter;
 @Setter
 public class OrderDeliveryPhoto extends BusinessEntity {
   private String orderId;
+  private int position;
   private byte[] image;
 }

@@ -32,9 +32,10 @@
 
 ## 附近可接单店铺与私有送达照片
 
-- **存量 MySQL** 备份并确认已完成 V6，再执行 [V7 增量 SQL](sql/upgrade/V7__order_delivery_photos.sql)。仅新建 `order_delivery_photos` 表。空库仍只执行最新版 V1；先升级数据库，再部署 Java、再发布小程序。
+- **存量 MySQL** 备份并确认已完成 [V7](sql/upgrade/V7__order_delivery_photos.sql)，再执行 [V8 增量 SQL](sql/upgrade/V8__multiple_delivery_photos.sql)。历史照片保留且序号为 1。空库只执行最新版 V1；所有 Java 实例升级后才发布允许多图的小程序。开始写入多图后，不能回退到 V7 Java。
 - `listNearbyAvailableStores` 接收从公开位置目录算出的校区 ID，不接受用户坐标。仅返回审核通过、平台正常、正在营业、有效楼栋范围内且有在售库存的店铺摘要；不替代订单校验。
-- `updateOrderStatus` 只允许本单商家在配送单从配送中转为送达时上传可选 JPEG（不含 Data URL 前缀）。大小和尺寸在后端检查后重新编码保存；照片与状态、站内通知同事务。`getOrderDeliveryPhoto` 仅允许本单买家或商家按订单取图，不能通过公开链接或订单列表读取。继续确保身份头只能由可信网关提供。
+- `POST/GET /api/snacks/orders/{orderId}/delivery-photos` 通过云托管传输 `application/octet-stream`。协议为 1 字节张数，各图顺序以 4 字节大端长度和 JPEG 组成，每单 1 至 3 张、每张最多 160 KiB。服务器限制包大小并重新编码清除元数据。
+- 仅订单商家能在配送中提交；照片、送达状态和通知共用事务。读取限本单买卖双方；图片二进制不出现在订单列表、不公开缓存。详情新增 `deliveryPhotoCount`、`deliveryPhotoMaxCount`，单图 `updateOrderStatus` / `getOrderDeliveryPhoto` 保持兼容，旧客户端取第一张。继续确保身份头只能由可信网关提供。
 
 ## V1.1：未接单订单自动关闭
 

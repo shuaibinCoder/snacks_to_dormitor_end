@@ -11,6 +11,7 @@ import static com.tencent.wxcloudrun.constant.SnacksConstants.*;
 @Service
 public class SnacksService {
   private final IdentityService identity;
+  private final OrderService orders;
   private final Map<String, BiFunction<Data, String, Object>> actions = new LinkedHashMap<>();
 
   /** 显式注册 action，避免根据客户端字符串反射调用任意服务方法。 */
@@ -18,6 +19,7 @@ public class SnacksService {
       OrderService orders, PlatformService platform, NotificationService notices, CampusService campuses, DeliveryScopeService delivery,
       BuyerAccountService buyers) {
     this.identity = identity;
+    this.orders = orders;
     register(Action.INIT_COLLECTIONS, (e, u) -> true);
     register(Action.GET_MY_IDENTITY, (e, u) -> identity.identity(u, identity.ensure(u)));
     register(Action.GET_BUYER_PROFILE, buyers::profile);
@@ -95,6 +97,18 @@ public class SnacksService {
   /** 返回协议支持的 action 集合，供契约测试及运维核对。 */
   public Set<String> supportedActions() {
     return Collections.unmodifiableSet(actions.keySet());
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED, timeout = TRANSACTION_TIMEOUT_SECONDS)
+  public Data deliverWithPhotos(String orderId, String openid, List<byte[]> images) {
+    identity.ensure(openid);
+    return orders.deliverWithPhotos(orderId, openid, images);
+  }
+
+  @Transactional(isolation = Isolation.READ_COMMITTED, timeout = TRANSACTION_TIMEOUT_SECONDS)
+  public byte[] deliveryPhotoPacket(String orderId, String openid) {
+    identity.ensure(openid);
+    return orders.deliveryPhotoPacket(Data.of("orderId", orderId).required("orderId", 64), openid);
   }
 
   /** 统一身份确认和 READ_COMMITTED 事务入口；网关 OpenID 不接受请求体覆盖。 */

@@ -335,10 +335,16 @@ class PersistenceMappingTest {
     assertTrue(upgrade.contains("`isDefault` TINYINT NOT NULL DEFAULT 0"));
   }
   @Test
-  void deliveryPhotoUpgradeMatchesFreshTable() throws Exception {
+  void deliveryPhotoUpgradePreservesV7AndMatchesFreshTable() throws Exception {
     String fresh = Files.readString(Path.of("src/main/resources/db/migration/V1__snacks_business.sql"));
-    String upgrade = Files.readString(Path.of("sql/upgrade/V7__order_delivery_photos.sql"));
-    assertTrue(upgrade.endsWith(fresh.substring(fresh.indexOf("CREATE TABLE `order_delivery_photos`"))));
-    assertTrue(upgrade.contains("MEDIUMBLOB NOT NULL"));
+    String v7 = Files.readString(Path.of("sql/upgrade/V7__order_delivery_photos.sql"));
+    String v8 = Files.readString(Path.of("sql/upgrade/V8__multiple_delivery_photos.sql"));
+    assertTrue(v7.contains("UNIQUE KEY `uk_order_delivery_photos_order` (`orderId`)"));
+    assertTrue(v8.contains("DROP INDEX `uk_order_delivery_photos_order`"));
+    assertTrue(fresh.contains("MEDIUMBLOB NOT NULL"));
+    for (String sql : List.of(fresh, v8)) {
+      assertTrue(sql.contains("`position` TINYINT NOT NULL DEFAULT 1"));
+      assertTrue(sql.contains("UNIQUE KEY `uk_order_delivery_photos_position` (`orderId`, `position`)"));
+    }
   }
 }
